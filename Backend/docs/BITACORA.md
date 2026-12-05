@@ -372,3 +372,26 @@ Decisión del autor (4 de diciembre de 2026): los archivos `.env`, **incluida la
 **Pendiente (configuración en GitHub, la hace el dueño del repo):** en *Settings → Branches → Branch
 protection rules* de `main`, marcar como obligatorios los checks **Backend (Jest)** y
 **Frontend (Vitest + build)** para que no se pueda fusionar un PR con pruebas fallando.
+
+---
+
+## Corrección: la plantilla CSV se abría mal en Excel
+
+- **Fecha:** 4 de diciembre de 2026 · **Rama:** `fix/plantilla-csv`
+- **Problema:** en un equipo cuyo Excel separa columnas con **coma** (configuración regional con
+  punto decimal), la plantilla (`;` y precios `1,50`) se abría cortada en cada coma: `1,50` quedaba
+  repartido en dos columnas.
+- **Solución:**
+  - La plantilla empieza con la línea **`sep=;`**, que le dice a Excel qué separador usar sin
+    importar la configuración regional (Excel la oculta al abrir).
+  - Los precios de ejemplo van con **punto decimal** y la plantilla no tiene ninguna coma.
+  - Se descarga **sin BOM** (con BOM, Excel ignora `sep=`), y por eso los ejemplos van sin tildes
+    ni "ñ". Las categorías se reconocen igual ("Utiles escolares" = "Útiles escolares").
+  - La pantalla de importación recomienda guardar con **"CSV UTF-8"** para conservar tildes.
+  - `utils/csv.js` (backend) reconoce la línea `sep=` al inicio, usa ese separador y la salta; la
+    cabecera sigue siendo la línea 1 en los mensajes de error, igual que la muestra Excel.
+- **Pruebas:** 2 nuevas en `tests/utils/csv.test.js` (backend) y 4 de la plantilla en
+  `ImportCsvPage.test.jsx` (frontend: `sep=;`, sin comas, solo ASCII, 13 columnas y punto decimal).
+- **Verificación:** el archivo exacto que descarga el botón se importó en el servidor real (vista
+  previa: 3 productos válidos, el esferográfico con 2 variantes, sin errores). Falta confirmarlo
+  abriéndolo en Excel.

@@ -396,3 +396,10 @@ y `.env.*`; las variables están en la tabla "Variables de entorno" del `README.
 **Frontend (Vitest + build)** hace `npm ci` (Node 22), `npm test` y `npm run build`, así un PR que
 rompe las pruebas o la compilación queda marcado en rojo. No usa secretos ni `.env`.
 Detalle en `Backend/docs/BITACORA.md`.
+
+### Corrección: plantilla CSV en Excel (4 de diciembre de 2026)
+
+La plantilla se abría cortada en Excel con separador de coma. Ahora empieza con `sep=;`, usa punto
+decimal, no tiene comas ni tildes y se descarga sin BOM (`downloadText(..., { bom: false })`), porque
+con BOM Excel ignora `sep=`. La página sugiere guardar como "CSV UTF-8". Detalle en
+`Backend/docs/BITACORA.md`.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
-import ImportCsvPage from './ImportCsvPage.jsx';
+import ImportCsvPage, { TEMPLATE } from './ImportCsvPage.jsx';
 import { setToken } from '../../../api/http.js';
 import { jsonResponse, mockFetch, renderWithProviders } from '../../../test/utils.jsx';
 
@@ -91,5 +91,31 @@ describe('ImportCsvPage', () => {
     await user.upload(await screen.findByLabelText('Archivo CSV'), new File(['x'], 'lista.xlsx', { type: 'application/vnd.ms-excel' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('debe ser .csv');
     expect(fetch.mock.calls.some(([u]) => String(u).includes('/import'))).toBe(false);
+  });
+});
+
+describe('plantilla CSV', () => {
+  const lines = TEMPLATE.split('\r\n');
+
+  it('empieza con "sep=;" para que Excel separe bien con cualquier configuración regional', () => {
+    expect(lines[0]).toBe('sep=;');
+    expect(lines[1].split(';')).toEqual([
+      'sku', 'nombre', 'categoria', 'precio', 'costo', 'stock_minimo', 'descripcion',
+      'etiquetas', 'activo', 'variante_sku', 'color', 'tamano', 'modelo',
+    ]);
+  });
+
+  it('no tiene comas: si Excel ignorara "sep=", igual no cortaría ningún campo', () => {
+    expect(TEMPLATE).not.toContain(',');
+  });
+
+  it('solo usa caracteres ASCII (se descarga sin BOM, que anularía "sep=")', () => {
+    expect([...TEMPLATE].every((ch) => ch.charCodeAt(0) < 128)).toBe(true);
+  });
+
+  it('todas las filas tienen 13 columnas y los precios usan punto decimal', () => {
+    for (const line of lines.slice(1)) expect(line.split(';')).toHaveLength(13);
+    const prices = lines.slice(2).map((l) => l.split(';')[3]).filter(Boolean);
+    expect(prices.every((p) => /^\d+\.\d{2}$/.test(p))).toBe(true);
   });
 });

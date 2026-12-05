@@ -3,6 +3,10 @@
  *
  *  - Separador: detecta "," o ";" mirando la primera línea (Excel en español,
  *    con coma decimal, guarda con ";").
+ *  - Línea "sep=;" (o "sep=,") al inicio: es la indicación que Excel entiende
+ *    para elegir el separador sin importar la configuración regional. La usa la
+ *    plantilla del frontend; si viene, manda ese separador y la línea se salta
+ *    (la cabecera sigue siendo la línea 1, igual que la muestra Excel).
  *  - Comillas dobles según RFC 4180: campos con separador, saltos de línea o
  *    comillas ("" = una comilla).
  *  - Codificación: UTF-8 (con o sin BOM). Si el archivo no es UTF-8 válido, se
@@ -87,9 +91,18 @@ function tokenize(text, delimiter) {
   return records;
 }
 
+const SEP_LINE = /^sep=([;,\t|])[ \t]*(?:\r\n|\n|\r|$)/i;
+
 function parseCsv(buffer) {
-  const text = decode(buffer);
-  const delimiter = detectDelimiter(text);
+  let text = decode(buffer);
+  let delimiter;
+  const sep = text.match(SEP_LINE);
+  if (sep) {
+    delimiter = sep[1];
+    text = text.slice(sep[0].length);
+  } else {
+    delimiter = detectDelimiter(text);
+  }
   const records = tokenize(text, delimiter)
     // Filas totalmente vacías (p. ej. ";;;;" al final de un archivo de Excel) se ignoran.
     .filter((r) => r.values.some((v) => v.trim() !== ''));
