@@ -1,0 +1,91 @@
+# Pruebas automáticas del proyecto (Arquitectura backend §10: "Se ejecutan en
+# GitHub Actions en cada push y bloquean el despliegue si fallan").
+#
+# - backend:  Jest + Supertest sobre MongoDB en memoria (no usa Atlas ni AWS).
+# - frontend: Vitest + build de producción con Vite.
+#
+# No necesita secretos: las pruebas no leen ningún .env (en este repo no hay
+# archivos .env). Los workflows de despliegue (deploy-server.yml y
+# deploy-client.yml) llegan en el incremento 7 y dependerán de este.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Un push nuevo a la misma rama/PR cancela la corrida anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Misma versión que se instala en EC2 (Backend/docs/DESPLIEGUE_EC2.md).
+  NODE_VERSION: '22'
+
+jobs:
+  backend:
+    name: Backend (Jest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Backend
+    env:
+      # El binario de MongoDB que usa mongodb-memory-server se guarda fuera de
+      # node_modules para poder reutilizarlo entre corridas (≈100 MB).
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/mongodb-binaries
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Backend/package-lock.json
+
+      - name: Caché del binario de MongoDB
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.MONGOMS_DOWNLOAD_DIR }}
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('Backend/package-lock.json') }}
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Descarga MongoDB antes de las pruebas: si se descargara dentro de Jest,
+      # podría pasar el tiempo límite de 30 s del primer beforeAll.
+      - name: Preparar MongoDB en memoria
+        run: node -e "require('mongodb-memory-server').MongoMemoryServer.create().then((m) => m.stop())"
+
+      - name: Pruebas
+        run: npm test -- --ci
+
+  frontend:
+    name: Frontend (Vitest + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Build de producción
+        run: npm run build

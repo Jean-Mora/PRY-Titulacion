@@ -387,3 +387,12 @@ guardar un producto el aviso sale en rojo en el listado.
 Los `.env`, incluida la plantilla `.env.example`, existen solo en local. `.gitignore` ignora `.env`
 y `.env.*`; las variables están en la tabla "Variables de entorno" del `README.md`. Crear
 `Frontend/.env` es opcional: sin él se usan los valores por defecto.
+
+---
+
+## Integración continua (4 de diciembre de 2026)
+
+`.github/workflows/ci.yml` corre en cada push a `main` y en cada pull request. El trabajo
+**Frontend (Vitest + build)** hace `npm ci` (Node 22), `npm test` y `npm run build`, así un PR que
+rompe las pruebas o la compilación queda marcado en rojo. No usa secretos ni `.env`.
+Detalle en `Backend/docs/BITACORA.md`.

@@ -340,3 +340,35 @@ Decisión del autor (4 de diciembre de 2026): los archivos `.env`, **incluida la
   del `README.md`. `DESPLIEGUE_EC2.md` y el mensaje de error de `config/env.js` apuntan ahí.
 - Esto reemplaza la regla anterior de §11 del incremento 1 ("las variables secretas van vacías en
   `.env.example`").
+
+---
+
+## Integración continua: pruebas en GitHub Actions
+
+- **Fecha:** 4 de diciembre de 2026 · **Rama:** `inc-2/products` (PR #4)
+- **Por qué ahora:** la arquitectura (§10) pide que las pruebas corran en GitHub Actions en cada push
+  y bloqueen el despliegue si fallan. Los workflows de despliegue llegan en el incremento 7; este
+  es la base de la que dependerán.
+
+| Archivo | Qué hace |
+|---|---|
+| `.github/workflows/ci.yml` (raíz del repo) | Corre en cada push a `main`, en cada pull request y a mano (*Run workflow*). Dos trabajos en paralelo: **Backend (Jest)** y **Frontend (Vitest + build)**. |
+
+**Trabajo del backend**
+1. `npm ci` con Node 22 (la misma versión de EC2) y caché de `node_modules` por `package-lock.json`.
+2. **Precarga de MongoDB:** descarga el binario de `mongodb-memory-server` antes de Jest, porque
+   la descarga dentro de la primera prueba podría pasar el límite de 30 s. El binario (~100 MB) se
+   guarda en caché (`actions/cache`), así que solo se descarga la primera vez.
+3. `npm test -- --ci`.
+
+**Decisiones**
+- **Sin secretos ni `.env`:** las pruebas usan MongoDB en memoria, un JWT de pruebas y almacenamiento
+  local de imágenes (S3 se prueba con un cliente simulado). No se configuró ningún *secret* en GitHub.
+- Permisos mínimos (`contents: read`). Un push nuevo cancela la corrida anterior de la misma rama.
+- Versiones de las acciones oficiales vigentes a la fecha: `checkout@v7`, `setup-node@v7`, `cache@v6`.
+- Sin filtro por carpetas: ambas suites tardan menos de un minuto, y así el estado del PR siempre
+  muestra los dos resultados.
+
+**Pendiente (configuración en GitHub, la hace el dueño del repo):** en *Settings → Branches → Branch
+protection rules* de `main`, marcar como obligatorios los checks **Backend (Jest)** y
+**Frontend (Vitest + build)** para que no se pueda fusionar un PR con pruebas fallando.
