@@ -33,6 +33,21 @@ describe('parseCsv', () => {
     expect(rows).toHaveLength(1);
   });
 
+  test('respeta la línea "sep=" de Excel y la salta; la cabecera sigue siendo la línea 1', () => {
+    const { delimiter, header, rows } = parseCsv(buf('sep=;\r\nsku;nombre;precio\r\nA;Lápiz;0.35\r\nB;Goma, blanca;0.20'));
+    expect(delimiter).toBe(';');
+    expect(header).toEqual(['sku', 'nombre', 'precio']);
+    expect(rows.map((r) => [r.line, ...r.values])).toEqual([
+      [2, 'A', 'Lápiz', '0.35'],
+      [3, 'B', 'Goma, blanca', '0.20'], // la coma no corta el campo: manda "sep="
+    ]);
+    expect(parseCsv(buf('SEP=,\nsku,nombre\nA,B')).delimiter).toBe(',');
+  });
+
+  test('una celda que empieza con "sep=" en la cabecera no se confunde con la indicación', () => {
+    expect(parseCsv(buf('sep=algo;nombre\nA;B')).header).toEqual(['sep=algo', 'nombre']);
+  });
+
   test('archivo vacío → sin cabecera', () => {
     expect(parseCsv(buf(''))).toMatchObject({ header: [], rows: [] });
   });

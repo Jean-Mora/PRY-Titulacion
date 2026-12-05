@@ -10,13 +10,23 @@ import Spinner from '../../../components/Spinner.jsx';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
-/** Plantilla con ";" (lo que usa Excel en español) y ejemplos de cada caso. */
+/**
+ * Plantilla CSV que se abre bien en Excel con cualquier configuración regional:
+ *  - Primera línea "sep=;": Excel usa ";" como separador aunque el equipo use
+ *    "," (si no, corta los campos en cada coma). Excel la oculta al abrir y el
+ *    backend la salta al importar.
+ *  - Precios con punto decimal: la coma se confundiría con el separador.
+ *  - Ejemplos sin tildes ni "ñ": el archivo se descarga sin BOM (con BOM Excel
+ *    ignora "sep="), y así se ve igual en cualquier codificación. Las categorías
+ *    se reconocen igual ("Utiles escolares" = "Útiles escolares").
+ */
 export const TEMPLATE = [
+  'sep=;',
   'sku;nombre;categoria;precio;costo;stock_minimo;descripcion;etiquetas;activo;variante_sku;color;tamano;modelo',
-  'CUA-100;Cuaderno 100 hojas cuadros;Útiles escolares;1,50;0,90;10;Cuaderno universitario;nuevo;si;;;;',
-  'ESF-BIC;Esferográfico BIC;Útiles escolares;0,30;0,18;24;;oferta;si;ESF-BIC-AZ;Azul;;',
+  'CUA-100;Cuaderno 100 hojas cuadros;Utiles escolares;1.50;0.90;10;Cuaderno universitario;nuevo;si;;;;',
+  'ESF-BIC;Esferografico BIC;Utiles escolares;0.30;0.18;24;;oferta;si;ESF-BIC-AZ;Azul;;',
   'ESF-BIC;;;;;;;;;ESF-BIC-RO;Rojo;;',
-  'TEM-12;Témperas x12;Arte;3,50;2,40;5;;;si;;;;',
+  'TEM-12;Temperas x12;Arte;3.50;2.40;5;;;si;;;;',
 ].join('\r\n');
 
 const COLUMNS = [
@@ -203,7 +213,10 @@ function ChooseStep({ busy, onFile }) {
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Usa la plantilla: ya tiene las columnas y ejemplos. Se acepta separador <code>;</code> o <code>,</code>.
         </p>
-        <Button variant="secondary" size="sm" icon="download" className="mt-3" onClick={() => downloadText('plantilla-productos.csv', TEMPLATE)}>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          Al terminar en Excel: <strong>Archivo → Guardar como → CSV UTF-8</strong>, para que se conserven las tildes y la “ñ”.
+        </p>
+        <Button variant="secondary" size="sm" icon="download" className="mt-3" onClick={() => downloadText('plantilla-productos.csv', TEMPLATE, { bom: false })}>
           Descargar plantilla
         </Button>
         <dl className="mt-4 space-y-2.5 text-sm">
