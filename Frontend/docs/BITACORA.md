@@ -6,7 +6,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | Semanas | Incremento | Estado |
 |---|---|---|
 | 1–2 | 1. Arquitectura y autenticación | ✅ Completado (pendiente integración con el backend real) |
-| 3–4 | 2. Productos e importación | 🔶 En curso: CRUD de categorías y productos + modo oscuro listos · faltan imagen e importación CSV |
+| 3–4 | 2. Productos e importación | ✅ Completado: CRUD, modo oscuro, interfaz, importación CSV e imagen (probado contra el backend real) |
 | 5–6 | 3. Inventario | Pendiente |
 | 7–8 | 4. Catálogo público | Pendiente |
 | 9 | 5. Cotizaciones | Pendiente |
@@ -284,3 +284,106 @@ catálogo sigue sin descargar el código del panel.
 
 - `ImportCsvPage` y la subida de imagen (parte 3 del incremento 2).
 - Las fuentes de Google requieren internet; si el propietario las usa sin conexión se ve la fuente del sistema (aceptable).
+
+---
+
+## Incremento 2 — parte 3: importación CSV e imagen del producto (semanas 3–4)
+
+- **Fecha:** 4 de diciembre de 2026
+- **Rama:** `inc-2/products`
+- **Entregable del plan:** `ImportCsvPage` y subida de imagen. Con esto el frontend del
+  incremento 2 queda completo.
+- **Alcance:** solo frontend. Los endpoints los termina en paralelo la sesión del backend; el
+  frontend usa este contrato:
+
+| Endpoint | Envía | Recibe |
+|---|---|---|
+| `POST /api/products/import?dryRun=true` | multipart, campo `file` (.csv) | Vista previa sin guardar: `{ dryRun, delimiter, rows, ignoredColumns, created, valid: [{ line, sku, name, category, price, variants }], errors: [{ line, sku, column, message }] }` |
+| `POST /api/products/import` | igual | Misma forma; `created` = productos creados (201 si creó alguno) |
+| `POST /api/products/:id/image` | multipart, campo `image` (JPG/PNG/WebP, 5 MB) | `{ product }` con `imageUrl` |
+| `DELETE /api/products/:id/image` | — | `{ product }` con `imageUrl: ''` |
+
+### 1. API y utilidades
+
+| Archivo | Qué se agregó |
+|---|---|
+| `api/products.js` | `importProducts(file, { dryRun })`, `uploadProductImage(id, file)`, `deleteProductImage(id)`. Envían `FormData`; `http.js` no fija `Content-Type` en ese caso (ya era así), así el navegador pone el `boundary`. |
+| `utils/download.js` | `downloadText()`: descarga un texto como archivo desde el navegador, con BOM para que Excel respete tildes y "ñ". |
+| `components/Icon.jsx` | Ícono `download`. |
+
+### 2. Importar productos (`pages/admin/products/ImportCsvPage.jsx`, ruta `/admin/productos/importar`, solo admin)
+
+Tres pasos con indicador de progreso (**Elegir archivo → Revisar → Resultado**):
+
+1. **Elegir:** zona para arrastrar y soltar o botón "Elegir archivo". Panel lateral con el formato
+   (columnas obligatorias y opcionales) y **"Descargar plantilla"**, generada en el navegador con
+   separador `;` (el de Excel en español) y ejemplos: producto simple, producto con 2 variantes y
+   precios con coma decimal. Antes de enviar se revisa que sea `.csv` y pese ≤ 2 MB.
+2. **Revisar:** se envía con `dryRun=true` (no se guarda nada). Muestra filas leídas, productos
+   listos y errores; la **tabla de errores** (línea, SKU, columna, problema) para corregir el
+   archivo; las columnas que se ignorarán; y la tabla de productos que se crearán. El botón dice
+   cuántos se importarán ("Importar 3 productos") y se desactiva si no hay ninguno.
+3. **Resultado:** cuántos se crearon, los errores que quedaron y enlaces a "Ver productos" o
+   "Importar otro archivo".
+
+**Decisiones**
+- Vista previa obligatoria antes de guardar: el plan pide "ver la vista previa y la lista de filas
+  con error antes de confirmar".
+- Las filas con error **no bloquean** las válidas: se importan las buenas y se informa el resto.
+- Se le recuerda al usuario que **el stock no se importa** (empieza en 0 y entra con movimientos
+  de inventario, incremento 3) y que los SKU existentes no se modifican.
+- `ProductsPage` tiene un botón **"Importar CSV"** junto a "Nuevo producto" (solo admin).
+
+### 3. Imagen del producto
+
+| Archivo | Qué hace |
+|---|---|
+| `pages/admin/products/components/ImagePicker.jsx` | Sección "Imagen" del formulario: vista previa cuadrada, "Elegir / Cambiar imagen", "Quitar". Revisa en el navegador tipo (JPG, PNG, WebP) y tamaño (≤ 5 MB). La vista previa usa `URL.createObjectURL` y se libera al cambiar. |
+| `ProductFormPage.jsx` | La imagen se sube **al guardar**, después de crear/editar el producto (uno nuevo necesita su `_id`). "Quitar" llama a `DELETE …/image`. Si el producto se guardó pero la imagen falló, vuelve al listado con el aviso en rojo explicando qué pasó. |
+| `ProductsPage.jsx` | Miniatura de 44 px en cada fila (`loading="lazy"`), con ícono de caja si no tiene imagen. Columna Producto con ancho mínimo para que el nombre no quede apretado. El aviso al volver del formulario acepta tono de error (`noticeTone`). |
+
+### 4. Pruebas — total: 9 archivos, 41 pruebas, todas pasan
+
+| Archivo | Qué verifica |
+|---|---|
+| `ImportCsvPage.test.jsx` (nuevo, 5) | Vista previa con `dryRun=true` y `FormData`; errores, columnas ignoradas y botón con la cantidad; confirmar sin `dryRun` y resultado; sin válidos no deja importar; error del servidor (columnas faltantes); archivo que no es .csv rechazado sin llamar a la API. |
+| `ProductFormPage.test.jsx` (+4) | Al crear sube la imagen **después** del producto; "Quitar" llama a `DELETE …/image`; sin cambios no toca la imagen; un SVG se rechaza en el navegador. |
+
+`npm run build` correcto: `ImportCsvPage` va en su propio archivo (≈4 kB gzip) y solo lo descarga el admin.
+
+### 5. Verificación en el navegador (API simulada, sin backend)
+
+Listado con botón "Importar CSV" y miniaturas → importar: elegir archivo → vista previa con 3
+válidos y 2 errores → importar → resultado. Formulario de edición: elegir una imagen PNG muestra la
+vista previa y el aviso "se sube al guardar". Sin errores propios en la consola.
+
+### 6. Prueba de punta a punta contra el backend real
+
+Backend real del repositorio con un MongoDB en memoria (sin Atlas ni S3; imágenes en una carpeta
+temporal) y el frontend con el proxy de Vite apuntando a él:
+
+- **Importar:** CSV guardado como Excel en Windows (**Windows-1252**, separador `;`, coma
+  decimal, una columna desconocida `proveedor` y una fila mala). Vista previa: 5 filas, 3 productos
+  listos (el BIC con 2 variantes agrupadas), 2 errores en la línea 6 (categoría inexistente y precio
+  no numérico), aviso de la columna ignorada; tildes y "ñ" correctas. Al confirmar: "Se crearon 3
+  productos" y aparecen en el listado con stock 0.
+- **Imagen:** elegir una PNG en el formulario → guardar → miniatura en el listado servida desde
+  `/api/uploads/...` por el proxy. "Quitar" → guardar → la miniatura desaparece y el archivo se
+  borra del disco.
+- Sin errores en la consola.
+
+Errores de almacenamiento que el backend puede devolver (502 `STORAGE_ERROR` si falla S3, 503
+`STORAGE_NOT_CONFIGURED` en producción sin bucket): el frontend muestra su `error.message`; al
+guardar un producto el aviso sale en rojo en el listado.
+
+### Pendiente
+
+- En producción las imágenes vendrán de S3/CloudFront; en desarrollo, de `/api/uploads/...` a
+  través del proxy de Vite (ya cubierto por la regla de `/api`).
+
+
+### Regla: ningún archivo `.env` en el repositorio (4 de diciembre de 2026)
+
+Los `.env`, incluida la plantilla `.env.example`, existen solo en local. `.gitignore` ignora `.env`
+y `.env.*`; las variables están en la tabla "Variables de entorno" del `README.md`. Crear
+`Frontend/.env` es opcional: sin él se usan los valores por defecto.

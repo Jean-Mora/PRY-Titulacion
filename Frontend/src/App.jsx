@@ -17,6 +17,7 @@ const UpcomingPage = lazy(() => import('./pages/admin/UpcomingPage.jsx'));
 const CategoriesPage = lazy(() => import('./pages/admin/categories/CategoriesPage.jsx'));
 const ProductsPage = lazy(() => import('./pages/admin/products/ProductsPage.jsx'));
 const ProductFormPage = lazy(() => import('./pages/admin/products/ProductFormPage.jsx'));
+const ImportCsvPage = lazy(() => import('./pages/admin/products/ImportCsvPage.jsx'));
 
 // Pantallas ya construidas; las demás secciones muestran UpcomingPage.
 const ADMIN_PAGES = {
@@ -25,6 +26,7 @@ const ADMIN_PAGES = {
   productos: ProductsPage,
   'productos/nuevo': ProductFormPage,
   'productos/:id': ProductFormPage,
+  'productos/importar': ImportCsvPage,
 };
 
 export default function App() {

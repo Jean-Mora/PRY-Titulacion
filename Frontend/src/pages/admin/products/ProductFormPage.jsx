@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { listCategories } from '../../../api/categories.js';
-import { createProduct, getProduct, updateProduct } from '../../../api/products.js';
+import { createProduct, deleteProductImage, getProduct, updateProduct, uploadProductImage } from '../../../api/products.js';
 import { useFetch } from '../../../hooks/useFetch.js';
 import { fieldErrors } from '../../../utils/apiErrors.js';
 import Alert from '../../../components/Alert.jsx';
@@ -12,6 +12,7 @@ import Select from '../../../components/Select.jsx';
 import Spinner from '../../../components/Spinner.jsx';
 import Textarea from '../../../components/Textarea.jsx';
 import VariantEditor, { toVariantPayload, toVariantRows } from './components/VariantEditor.jsx';
+import ImagePicker from './components/ImagePicker.jsx';
 
 const EMPTY = { sku: '', name: '', categoryId: '', price: '', cost: '', stockMin: '0', description: '', tags: [], active: true };
 const TAG_OPTIONS = [
@@ -71,6 +72,8 @@ export default function ProductFormPage() {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [imageUrl, setImageUrl] = useState('');
+  const [image, setImage] = useState({ file: null, remove: false });
 
   useEffect(() => {
     if (isNew) return undefined;
@@ -79,6 +82,7 @@ export default function ProductFormPage() {
       .then((p) => {
         setForm(toForm(p));
         setRows(toVariantRows(p.variants));
+        setImageUrl(p.imageUrl ?? '');
         setLoadState('ready');
       })
       .catch((err) => {
@@ -124,7 +128,19 @@ export default function ProductFormPage() {
     setSaving(true);
     try {
       const saved = isNew ? await createProduct(body) : await updateProduct(id, body);
-      navigate('/admin/productos', { state: { notice: `Producto “${saved.name}” ${isNew ? 'creado' : 'guardado'}.` } });
+      const notice = `Producto “${saved.name}” ${isNew ? 'creado' : 'guardado'}.`;
+
+      // La imagen va aparte (multipart) y después de guardar: un producto nuevo necesita su id.
+      try {
+        if (image.file) await uploadProductImage(saved._id, image.file);
+        else if (image.remove) await deleteProductImage(saved._id);
+      } catch (imageErr) {
+        navigate('/admin/productos', {
+          state: { notice: `${notice} Pero la imagen no se pudo guardar: ${imageErr.message}`, noticeTone: 'error' },
+        });
+        return;
+      }
+      navigate('/admin/productos', { state: { notice } });
     } catch (err) {
       setErrors(fieldErrors(err));
       setServerError(err.message);
@@ -204,6 +220,8 @@ export default function ProductFormPage() {
           </fieldset>
           </div>
         </section>
+
+        <ImagePicker currentUrl={imageUrl} value={image} onChange={setImage} productName={form.name} />
 
         <VariantEditor rows={rows} onChange={(next) => { setRows(next); setErrors((errs) => ({ ...errs, variants: undefined })); }} productSku={form.sku} errors={errors} />
 

@@ -29,9 +29,9 @@ Requisitos: Node.js 20 o superior.
 npm install
 ```
 
-```bash
-cp .env.example .env
-```
+Si necesitas cambiar algo de la tabla "Variables de entorno", crea `Frontend/.env` con esas
+variables (es opcional: sin él, todo funciona con los valores por defecto). El `.env` vive solo en
+tu computadora: git lo ignora y no hay plantilla en el repositorio.
 
 ```bash
 npm run dev
@@ -65,7 +65,6 @@ Todas son públicas: el frontend no guarda secretos.
 Frontend/
 ├── index.html
 ├── vite.config.js           Plugins, proxy de /api y /socket.io, configuración de Vitest
-├── .env.example
 ├── docs/BITACORA.md         Registro de cambios por incremento
 └── src/
     ├── main.jsx             Punto de entrada (ThemeProvider + Router + AuthProvider)
@@ -79,8 +78,8 @@ Frontend/
     │                        Pagination, Spinner, EmptyState, ThemeToggle
     ├── layouts/             PublicLayout, AdminLayout
     ├── routes/              ProtectedRoute, adminRoutes (secciones, roles, menú)
-    ├── pages/               catalog/, auth/, admin/ (categories/, products/)
-    ├── utils/               roles.js, format.js (USD es-EC), apiErrors.js
+    ├── pages/               catalog/, auth/, admin/ (categories/, products/ con ImportCsvPage)
+    ├── utils/               roles.js, format.js (USD es-EC), apiErrors.js, download.js
     └── test/                Configuración y utilidades de pruebas
 ```
 
