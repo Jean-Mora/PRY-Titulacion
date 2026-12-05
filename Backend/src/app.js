@@ -14,6 +14,7 @@ const authRoutes = require('./modules/auth/auth.routes');
 const usersRoutes = require('./modules/users/users.routes');
 const categoriesRoutes = require('./modules/categories/categories.routes');
 const productsRoutes = require('./modules/products/products.routes');
+const { driver: imageDriver, localDir } = require('./utils/imageStorage');
 
 function createApp(options = {}) {
   const { loginRateLimit = env.LOGIN_RATE_LIMIT } = options;
@@ -38,6 +39,11 @@ function createApp(options = {}) {
   app.use('/api/users', usersRoutes);
   app.use('/api/categories', categoriesRoutes);
   app.use('/api/products', productsRoutes);
+
+  // Imágenes guardadas en disco (solo desarrollo, sin S3). En producción van a S3/CloudFront.
+  if (imageDriver() === 'local') {
+    app.use('/api/uploads', express.static(localDir(), { maxAge: '1d', index: false }));
+  }
 
   app.use(notFound);
   app.use(errorHandler);
