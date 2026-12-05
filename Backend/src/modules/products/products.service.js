@@ -15,6 +15,7 @@ const { toSkip, buildPage } = require('../../utils/pagination');
 const Product = require('./products.model');
 const Category = require('../categories/categories.model');
 const Movement = require('../movements/movements.model');
+const { saveProductImage, deleteImageByUrl } = require('../../utils/imageStorage');
 
 const DUPLICATE_KEY = 11000;
 const CATEGORY_FIELDS = 'name slug';
@@ -157,6 +158,30 @@ async function remove(id) {
     throw AppError.conflict('No se puede eliminar un producto con stock. Desactívalo o registra un ajuste a 0.', 'PRODUCT_HAS_STOCK');
   }
   await product.deleteOne();
+  await deleteImageByUrl(product.imageUrl);
 }
 
-module.exports = { list, getById, create, update, remove };
+/**
+ * Reemplaza la imagen del producto. La anterior se borra después de guardar
+ * la nueva, para no dejar el producto sin imagen si algo falla a mitad.
+ */
+async function setImage(id, buffer) {
+  const product = await getById(id);
+  const previous = product.imageUrl;
+  product.imageUrl = await saveProductImage(String(product._id), buffer);
+  await product.save();
+  if (previous && previous !== product.imageUrl) await deleteImageByUrl(previous);
+  return product;
+}
+
+async function removeImage(id) {
+  const product = await getById(id);
+  const previous = product.imageUrl;
+  if (!previous) return product;
+  product.imageUrl = '';
+  await product.save();
+  await deleteImageByUrl(previous);
+  return product;
+}
+
+module.exports = { list, getById, create, update, remove, setImage, removeImage };

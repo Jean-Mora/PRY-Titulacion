@@ -44,6 +44,12 @@ const schema = z.object({
 
   AWS_REGION: z.string().default('us-east-1'),
   S3_BUCKET_IMAGES: z.string().optional(),
+  // URL pública desde la que se sirven las imágenes (p. ej. la de CloudFront).
+  // Si falta, se usa la URL directa del bucket.
+  IMAGES_BASE_URL: z.string().url().optional(),
+  // Solo desarrollo y pruebas: sin bucket, las imágenes se guardan en esta carpeta
+  // y se sirven en /api/uploads. En producción se exige S3.
+  UPLOADS_DIR: z.string().default('uploads'),
 });
 
 const testDefaults = isTest
@@ -55,7 +61,7 @@ const parsed = schema.safeParse({ ...testDefaults, ...process.env });
 if (!parsed.success) {
   const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
   // eslint-disable-next-line no-console
-  console.error(`Variables de entorno inválidas:\n${lines.join('\n')}\nRevisa el archivo .env (ver .env.example).`);
+  console.error(`Variables de entorno inválidas:\n${lines.join('\n')}\nRevisa el archivo .env (la lista de variables está en Backend/README.md).`);
   process.exit(1);
 }
 

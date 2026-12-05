@@ -77,4 +77,9 @@ const listProductsQuery = z.object({
   active: boolFromQuery.optional(),
 });
 
-module.exports = { idParams, createProductBody, updateProductBody, listProductsQuery, MAX_VARIANTS };
+/** ?dryRun=true → solo valida y devuelve la vista previa, sin guardar. */
+const importQuery = z.object({
+  dryRun: boolFromQuery.optional().default(false),
+});
+
+module.exports = { idParams, createProductBody, updateProductBody, listProductsQuery, importQuery, MAX_VARIANTS };

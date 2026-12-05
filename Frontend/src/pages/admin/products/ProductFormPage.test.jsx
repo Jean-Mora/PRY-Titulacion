@@ -8,6 +8,12 @@ import { jsonResponse, mockFetch, renderWithProviders } from '../../../test/util
 
 afterEach(() => vi.unstubAllGlobals());
 
+// jsdom no implementa URL.createObjectURL (vista previa de la imagen).
+URL.createObjectURL = vi.fn(() => 'blob:vista-previa');
+URL.revokeObjectURL = vi.fn();
+
+const PNG = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'foto.png', { type: 'image/png' });
+
 const PRODUCT = {
   _id: 'p1', sku: 'CUA-100', name: 'Cuaderno', categoryId: 'c1', price: 1.5, cost: 0.9, stockMin: 3,
   description: '', tags: [], active: true,
@@ -111,5 +117,67 @@ describe('ProductFormPage', () => {
   it('producto inexistente → mensaje y enlace de vuelta', async () => {
     renderForm('/admin/productos/zz', { 'GET /api/products/zz': () => jsonResponse({ error: { message: 'Producto no encontrado.' } }, 404) });
     expect(await screen.findByText('El producto no existe o fue eliminado.')).toBeInTheDocument();
+  });
+
+  describe('imagen', () => {
+    it('al crear, guarda el producto y después sube la imagen elegida', async () => {
+      const fetch = renderForm('/admin/productos/nuevo', {
+        'POST /api/products': (_u, init) => jsonResponse({ product: { _id: 'n1', ...JSON.parse(init.body) } }, 201),
+        'POST /api/products/n1/image': () => jsonResponse({ product: { _id: 'n1', imageUrl: '/api/uploads/x.png' } }),
+      });
+      const user = userEvent.setup();
+      await screen.findByRole('option', { name: 'Útiles' });
+      await user.type(screen.getByLabelText('SKU'), 'LAP-1');
+      await user.type(screen.getByLabelText('Nombre'), 'Lápiz');
+      await user.selectOptions(screen.getByLabelText('Categoría'), 'c1');
+      await user.type(screen.getByLabelText('Precio de venta (USD)'), '0.25');
+      await user.upload(screen.getByLabelText('Imagen del producto'), PNG());
+      expect(screen.getByRole('img', { name: 'Imagen de Lápiz' })).toHaveAttribute('src', 'blob:vista-previa');
+
+      await user.click(screen.getByRole('button', { name: 'Crear producto' }));
+      expect(await screen.findByText('Listado de productos')).toBeInTheDocument();
+
+      const paths = fetch.mock.calls.filter(([, init]) => init?.method === 'POST').map(([u]) => new URL(u, 'http://x').pathname);
+      expect(paths).toEqual(['/api/products', '/api/products/n1/image']);
+      const imageCall = fetch.mock.calls.find(([u]) => String(u).includes('/image'));
+      expect(imageCall[1].body.get('image').name).toBe('foto.png');
+    });
+
+    it('al editar, "Quitar" borra la imagen guardada al guardar', async () => {
+      const fetch = renderForm('/admin/productos/p1', {
+        'GET /api/products/p1': () => jsonResponse({ product: { ...PRODUCT, imageUrl: '/api/uploads/products/p1/a.png' } }),
+        'PATCH /api/products/p1': () => jsonResponse({ product: PRODUCT }),
+        'DELETE /api/products/p1/image': () => jsonResponse({ product: { ...PRODUCT, imageUrl: '' } }),
+      });
+      const user = userEvent.setup();
+      expect(await screen.findByRole('img', { name: 'Imagen de Cuaderno' })).toHaveAttribute('src', '/api/uploads/products/p1/a.png');
+      await user.click(screen.getByRole('button', { name: 'Quitar' }));
+      expect(screen.getByText('La imagen se quitará al guardar.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText('Listado de productos')).toBeInTheDocument();
+      expect(fetch.mock.calls.some(([u, init]) => String(u).endsWith('/api/products/p1/image') && init?.method === 'DELETE')).toBe(true);
+    });
+
+    it('sin cambios de imagen no llama a los endpoints de imagen', async () => {
+      const fetch = renderForm('/admin/productos/p1', {
+        'GET /api/products/p1': () => jsonResponse({ product: PRODUCT }),
+        'PATCH /api/products/p1': () => jsonResponse({ product: PRODUCT }),
+      });
+      const user = userEvent.setup();
+      await screen.findByDisplayValue('Cuaderno');
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+      expect(await screen.findByText('Listado de productos')).toBeInTheDocument();
+      expect(fetch.mock.calls.some(([u]) => String(u).includes('/image'))).toBe(false);
+    });
+
+    it('rechaza en el navegador un archivo que no es JPG, PNG o WebP', async () => {
+      renderForm('/admin/productos/nuevo');
+      const user = userEvent.setup({ applyAccept: false });
+      await screen.findByRole('option', { name: 'Útiles' });
+      await user.upload(screen.getByLabelText('Imagen del producto'), new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('JPG, PNG o WebP');
+      expect(screen.queryByRole('img', { name: /Imagen de/ })).not.toBeInTheDocument();
+    });
   });
 });

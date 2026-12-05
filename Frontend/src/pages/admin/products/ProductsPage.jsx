@@ -92,6 +92,14 @@ export default function ProductsPage() {
           </p>
         </div>
         {isAdmin && (
+          <div className="flex flex-wrap gap-2">
+          <Link
+            to="/admin/productos/importar"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 transition-colors duration-150 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
+          >
+            <Icon name="upload" className="h-5 w-5" />
+            Importar CSV
+          </Link>
           <Link
             to="/admin/productos/nuevo"
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-brand-800"
@@ -99,10 +107,11 @@ export default function ProductsPage() {
             <Icon name="plus" className="h-5 w-5" strokeWidth={2} />
             Nuevo producto
           </Link>
+          </div>
         )}
       </div>
 
-      {notice && <Alert tone="success" className="mt-4">{notice}</Alert>}
+      {notice && <Alert tone={location.state?.noticeTone ?? 'success'} className="mt-4">{notice}</Alert>}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_200px_160px]">
         <Input
@@ -161,6 +170,15 @@ export default function ProductsPage() {
                   {data.items.map((p) => (
                     <tr key={p._id} className="transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+                          {p.imageUrl ? (
+                            <img src={p.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                          ) : (
+                            <Icon name="box" className="h-5 w-5 text-slate-400 dark:text-slate-500" />
+                          )}
+                        </span>
+                        <div className="min-w-[10rem]">
                         <p className="font-medium text-slate-900 dark:text-slate-100">
                           {isAdmin ? (
                             <Link to={`/admin/productos/${p._id}`} className="hover:text-brand-700 hover:underline dark:hover:text-brand-300">{p.name}</Link>
@@ -173,6 +191,8 @@ export default function ProductsPage() {
                           {p.tags?.includes('nuevo') && <Badge tone="brand" className="ml-2">Nuevo</Badge>}
                           {p.tags?.includes('oferta') && <Badge tone="warning" className="ml-2">Oferta</Badge>}
                         </p>
+                        </div>
+                        </div>
                       </td>
                       <td className="hidden px-4 py-3 text-slate-600 md:table-cell dark:text-slate-400">{p.category?.name ?? '—'}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-slate-900 dark:text-slate-100">{formatUSD(p.price)}</td>

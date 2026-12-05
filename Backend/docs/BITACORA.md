@@ -6,7 +6,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | Semanas | Incremento | Estado |
 |---|---|---|
 | 1–2 | 1. Arquitectura y autenticación | ✅ Código y pruebas completos · ⏳ despliegue de prueba en EC2 pendiente (guía lista) |
-| 3–4 | 2. Productos e importación | 🔶 En curso: CRUD de categorías y productos listo · faltan subida a S3 e importación CSV |
+| 3–4 | 2. Productos e importación | ✅ Backend completo: CRUD, imagen (S3 / local en desarrollo) e importación CSV · ⏳ crear el bucket de S3 en AWS |
 | 5–6 | 3. Inventario | Pendiente |
 | 7–8 | 4. Catálogo público | Pendiente |
 | 9 | 5. Cotizaciones | Pendiente |
@@ -232,3 +232,143 @@ crear categoría → crear producto con 2 variantes → ver listado → abrir ed
 
 - `POST /api/products/:id/image` → subida a S3 (necesita el bucket y el rol de IAM).
 - `POST /api/products/import` → importación CSV con reporte de errores por fila.
+
+---
+
+## Incremento 2 — parte 2: imagen del producto e importación CSV
+
+- **Fecha:** 4 de diciembre de 2026
+- **Rama:** `inc-2/products` (la misma carpeta la usa la sesión que hizo el frontend de esta parte)
+- **Con esto el backend del incremento 2 queda completo.** Solo falta crear el bucket en AWS.
+
+> El primer borrador de estos archivos lo empezó otra sesión de trabajo. Esta sesión lo revisó,
+> corrigió dos fallas que encontraron las pruebas (ver §4) y escribió las pruebas.
+
+### 1. Imagen del producto
+
+| Archivo | Qué hace |
+|---|---|
+| `src/utils/imageStorage.js` | Guarda y borra imágenes. **Con `S3_BUCKET_IMAGES`** sube a S3 con la clave `products/<id>/<uuid>.<ext>`, `Content-Type` correcto y caché de un año (el nombre cambia en cada subida). La URL pública usa `IMAGES_BASE_URL` (CloudFront) o la del bucket. **Sin bucket y fuera de producción** guarda en `UPLOADS_DIR` y la API la sirve en `/api/uploads/...` (para desarrollar sin AWS). **En producción sin bucket** responde 503 `STORAGE_NOT_CONFIGURED`: nunca escribe en el disco de EC2. |
+| `products.service.js` | `setImage` guarda la nueva imagen y **después** borra la anterior (si algo falla, el producto no queda sin imagen). `removeImage` la quita. Al eliminar un producto se borra también su imagen. |
+| `products.routes.js` / `products.controller.js` | `POST /api/products/:id/image` (campo `image`) y `DELETE /api/products/:id/image`, solo admin. Devuelven `{ product }`. |
+| `middlewares/upload.js` | JPG, PNG o WebP hasta 5 MB, en memoria. |
+| `config/env.js` | `IMAGES_BASE_URL` (opcional) y `UPLOADS_DIR` (por defecto `uploads/`, ignorada por git). |
+| `app.js` | Monta `/api/uploads` **solo** en modo local. |
+
+**Seguridad**
+- El tipo se comprueba por los **primeros bytes** del archivo, no por la extensión ni por lo que diga
+  el navegador. SVG y GIF no se aceptan (un SVG puede llevar código).
+- `imageUrl` no se puede escribir con `PATCH`: solo lo cambia la subida.
+- Al borrar, solo se aceptan claves con la forma exacta que genera el servidor.
+
+### 2. Importación CSV (`POST /api/products/import`)
+
+| Archivo | Qué hace |
+|---|---|
+| `src/utils/csv.js` | Lector de CSV sin dependencias: detecta `;` o `,`, comillas según RFC 4180 (separadores y saltos de línea dentro del campo), quita el BOM y, si el archivo no es UTF-8, lo lee como **Windows-1252** (lo que guarda Excel en Windows). Ignora las filas vacías `;;;;` que deja Excel. Numera las filas como las ve el usuario (la cabecera es la 1). |
+| `products.import.js` | Convierte filas en productos y los valida con las **mismas reglas** que `POST /api/products`. |
+| `products.schema.js` | `?dryRun=true` para la vista previa. |
+
+**Formato del archivo**
+
+```
+sku;nombre;categoria;precio;costo;stock_minimo;descripcion;etiquetas;activo;variante_sku;color;tamano;modelo
+```
+
+- Obligatorias: `sku`, `nombre`, `categoria`, `precio`. Las cabeceras aceptan mayúsculas, tildes y
+  algunos sinónimos (`codigo`, `pvp`, `talla`…). Las columnas desconocidas se ignoran y se avisan.
+- `categoria`: nombre o slug de una categoría **existente** (sin importar mayúsculas ni tildes).
+- `precio`/`costo`: `1.50`, `1,50` o `$ 1.50`. Máximo 2 decimales.
+- `etiquetas`: `nuevo`, `oferta` o ambas. `activo`: `si`/`no` (vacío = sí).
+- **Variantes:** varias filas con el mismo `sku` forman un producto con varias variantes.
+- **El stock no se importa:** empieza en 0 y se carga con movimientos de entrada (incremento 3),
+  para que el kárdex registre de dónde salió cada unidad.
+
+**Comportamiento**
+1. Vista previa (`?dryRun=true`): valida todo y no guarda nada.
+2. Importar: crea los productos válidos y reporta los demás. Un producto con un error no se crea
+   (no se crean productos a medias).
+3. Errores por fila: `{ line, sku, column, message }`, ordenados por línea. Se detectan SKU faltante,
+   categoría inexistente, precio inválido, etiqueta o `activo` inválidos, SKU repetido dentro del
+   archivo y SKU que ya existe en la base (la importación **no modifica** productos existentes).
+4. Errores del archivo completo (400): faltan columnas obligatorias, vacío o solo cabecera, más de
+   1000 filas, sin archivo, archivo que no es CSV.
+
+Respuesta: `{ dryRun, delimiter, rows, ignoredColumns, valid[], invalidProducts, errors[], created }`;
+201 si se creó algo, 200 en la vista previa.
+
+### 3. Pruebas nuevas — total: 11 archivos, 141 pruebas, todas pasan
+
+| Archivo | Qué cubre |
+|---|---|
+| `tests/utils/csv.test.js` | `;` y `,`, comillas, números de línea, BOM, Windows-1252, filas vacías. |
+| `tests/utils/imageStorage.test.js` | Detección de PNG/JPG/WebP; rechazo de texto, GIF, SVG y vacío; claves válidas y rechazo de `../`; 503 en producción sin bucket. |
+| `tests/products/images.test.js` | Modo local: subir, servir, reemplazar (borra la anterior), archivo falso, GIF, más de 5 MB, sin archivo, producto inexistente sin dejar archivos, solo admin, `PATCH` no acepta `imageUrl`, quitar imagen, borrar producto borra imagen. |
+| `tests/products/images-s3.test.js` | Modo S3 con un cliente falso (sin AWS): clave, bucket, `Content-Type`, caché, URL de CloudFront; al reemplazar se borra la anterior; si S3 falla, 502 y el producto conserva su imagen; `/api/uploads` no existe con S3. |
+| `tests/products/import.test.js` | Vista previa sin guardar; importación con variantes y stock 0; categoría por nombre con o sin tildes; errores por línea y columna (los válidos se crean igual); filas repetidas sin variante; separador `,` y columnas ignoradas; columnas faltantes; vacío; más de 1000 filas; sin archivo; PDF; `.csv` como `application/octet-stream`; solo admin. |
+
+### 4. Fallas encontradas por las pruebas y corregidas
+
+- **Error de S3 respondía 500 genérico.** Ahora responde **502 `STORAGE_ERROR`** con un mensaje claro;
+  el detalle técnico queda en el log.
+- **La ruta `/api/uploads/../../.env` pasaba como clave al borrar.** No era explotable (nadie puede
+  escribir `imageUrl` a mano), pero ahora la clave se valida con la forma exacta que genera el servidor.
+
+### 5. Verificación con el servidor real
+
+Servidor en el puerto 3999 con MongoDB temporal, S3 desactivado e imágenes en una carpeta temporal
+(sin tocar la base ni el bucket reales):
+- CSV guardado como en Excel en español (`;`, coma decimal, Windows-1252, fila vacía al final):
+  la vista previa muestra 2 productos válidos (uno con 2 variantes) y el error de la línea 5
+  (categoría "Juguetes" no existe); al importar se crean con stock 0.
+- Imagen PNG: se sube, se sirve con `image/png`, un archivo falso se rechaza y al quitarla responde 404.
+
+### 6. Para activar S3 (pendiente en AWS)
+
+1. Crear el bucket privado (p. ej. `jean-fabri-imagenes`) en `us-east-1`.
+2. Dar al rol de IAM de EC2 permiso `s3:PutObject` y `s3:DeleteObject` sobre `products/*`.
+3. En CloudFront, servir el bucket con Origin Access Control.
+4. En el `.env` de EC2: `S3_BUCKET_IMAGES=...` y `IMAGES_BASE_URL=https://<dominio-cloudfront>`.
+
+### 7. Regla: ningún archivo `.env` en el repositorio
+
+Decisión del autor (4 de diciembre de 2026): los archivos `.env`, **incluida la plantilla
+`.env.example`**, existen solo en local. La plantilla ya había salido del repositorio en el commit
+`bbe747a` y no se vuelve a agregar.
+- `.gitignore` ahora ignora `.env` y `.env.*` (cualquier variante).
+- La lista de variables, con su uso y valor por defecto, está en la tabla "Variables de entorno"
+  del `README.md`. `DESPLIEGUE_EC2.md` y el mensaje de error de `config/env.js` apuntan ahí.
+- Esto reemplaza la regla anterior de §11 del incremento 1 ("las variables secretas van vacías en
+  `.env.example`").
+
+---
+
+## Integración continua: pruebas en GitHub Actions
+
+- **Fecha:** 4 de diciembre de 2026 · **Rama:** `inc-2/products` (PR #4)
+- **Por qué ahora:** la arquitectura (§10) pide que las pruebas corran en GitHub Actions en cada push
+  y bloqueen el despliegue si fallan. Los workflows de despliegue llegan en el incremento 7; este
+  es la base de la que dependerán.
+
+| Archivo | Qué hace |
+|---|---|
+| `.github/workflows/ci.yml` (raíz del repo) | Corre en cada push a `main`, en cada pull request y a mano (*Run workflow*). Dos trabajos en paralelo: **Backend (Jest)** y **Frontend (Vitest + build)**. |
+
+**Trabajo del backend**
+1. `npm ci` con Node 22 (la misma versión de EC2) y caché de `node_modules` por `package-lock.json`.
+2. **Precarga de MongoDB:** descarga el binario de `mongodb-memory-server` antes de Jest, porque
+   la descarga dentro de la primera prueba podría pasar el límite de 30 s. El binario (~100 MB) se
+   guarda en caché (`actions/cache`), así que solo se descarga la primera vez.
+3. `npm test -- --ci`.
+
+**Decisiones**
+- **Sin secretos ni `.env`:** las pruebas usan MongoDB en memoria, un JWT de pruebas y almacenamiento
+  local de imágenes (S3 se prueba con un cliente simulado). No se configuró ningún *secret* en GitHub.
+- Permisos mínimos (`contents: read`). Un push nuevo cancela la corrida anterior de la misma rama.
+- Versiones de las acciones oficiales vigentes a la fecha: `checkout@v7`, `setup-node@v7`, `cache@v6`.
+- Sin filtro por carpetas: ambas suites tardan menos de un minuto, y así el estado del PR siempre
+  muestra los dos resultados.
+
+**Pendiente (configuración en GitHub, la hace el dueño del repo):** en *Settings → Branches → Branch
+protection rules* de `main`, marcar como obligatorios los checks **Backend (Jest)** y
+**Frontend (Vitest + build)** para que no se pueda fusionar un PR con pruebas fallando.

@@ -1,8 +1,10 @@
 node_modules/
 coverage/
+# Ningún archivo .env entra al repositorio, ni siquiera plantillas (.env.example):
+# las variables están documentadas en README.md y los valores viven solo en local.
 .env
-.env.local
-.env.*.local
+.env.*
 .DS_Store
 *.log
 .claude/
+uploads/

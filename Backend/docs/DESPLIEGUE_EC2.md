@@ -29,13 +29,15 @@ npm ci --omit=dev
 
 ## 3. Variables de entorno
 
+El repositorio no trae ningún `.env` ni plantilla: créalo directamente en la instancia.
+
 ```bash
-cp .env.example .env
 nano .env
 ```
 
-Completa como mínimo `NODE_ENV=production`, `MONGODB_URI` y `JWT_SECRET` (genera uno nuevo, no
-reutilices el de desarrollo):
+Escribe las variables de la tabla "Variables de entorno" del `README.md` del backend. Como mínimo
+`NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET` (genera uno nuevo, no reutilices el de
+desarrollo), `S3_BUCKET_IMAGES` e `IMAGES_BASE_URL`:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
