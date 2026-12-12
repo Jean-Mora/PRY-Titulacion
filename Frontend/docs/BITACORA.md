@@ -7,7 +7,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 |---|---|---|
 | 1–2 | 1. Arquitectura y autenticación | ✅ Completado (pendiente integración con el backend real) |
 | 3–4 | 2. Productos e importación | ✅ Completado: CRUD, modo oscuro, interfaz, importación CSV e imagen (probado contra el backend real) |
-| 5–6 | 3. Inventario | Pendiente |
+| 5–6 | 3. Inventario | ✅ Frontend completo: venta rápida, movimientos, kárdex, stock en vivo y alertas (probado contra el backend real) |
 | 7–8 | 4. Catálogo público | Pendiente |
 | 9 | 5. Cotizaciones | Pendiente |
 | 10 | 6. Reportes y validación | Pendiente |
@@ -403,3 +403,79 @@ La plantilla se abría cortada en Excel con separador de coma. Ahora empieza con
 decimal, no tiene comas ni tildes y se descarga sin BOM (`downloadText(..., { bom: false })`), porque
 con BOM Excel ignora `sep=`. La página sugiere guardar como "CSV UTF-8". Detalle en
 `Backend/docs/BITACORA.md`.
+
+---
+
+## Incremento 3 — Inventario (semanas 5–6)
+
+- **Fecha:** 11 de diciembre de 2026
+- **Rama:** `inc-3/inventory` (la creó la sesión del backend desde `main`; cada sesión toca solo su carpeta)
+- **Entregable del plan:** `admin/inventory` (venta rápida, movimientos, kárdex), `useStockLive`,
+  alertas en el panel. **Solo frontend**; el backend lo hizo la otra sesión con este contrato:
+
+| Endpoint / evento | Uso en el frontend |
+|---|---|
+| `POST /api/movements` | entrada/salida `{ type, productId, variantId, quantity, reference? }`; ajuste `{ type: 'ajuste', productId, variantId, countedStock, reference? }`. El **motivo lo pone el backend**. Vendedor: solo `salida`. → `{ movement, product, variant }` |
+| `GET /api/movements?page&limit&from&to&type&productId` | Historial (admin), más reciente primero |
+| `GET /api/products/:id/kardex?variantId&page&limit` | Kárdex (admin y vendedor), más antiguo primero |
+| `GET /api/products/alerts` | Alertas iniciales del panel |
+| `stock:updated { productId, variantId, stock, productStock }` | A todos: actualiza el stock en pantalla |
+| `stock:low { productId, variantId, sku, name, label, stock, stockMin }` | Solo sala `staff`: nueva alerta |
+| Errores | 409 `INSUFFICIENT_STOCK`, 400 `COUNT_UNCHANGED`, 404 `PRODUCT_NOT_FOUND` / `VARIANT_NOT_FOUND`: se muestra `error.message` |
+
+### 1. Tiempo real
+
+| Archivo | Qué hace |
+|---|---|
+| `api/socket.js` | **Conexión única** de Socket.io (`socket.io-client` 4.8, misma versión que el servidor). Se abre la primera vez que una pantalla la usa, no al cargar la página. `auth` es una función: en cada (re)conexión manda el token **vigente**, así el servidor mete al usuario en la sala `staff`. Reintenta sola si se cae la red. |
+| `api/http.js` | Exporta `API_BASE_URL` para que el socket vaya al mismo servidor que la API (sigue siendo el único lugar que conoce la URL y el token) y `onTokenChange()`, que avisa al iniciar o cerrar sesión o cuando un 401 borra el token. El socket se suscribe y se reconecta para entrar o salir de la sala `staff`. Así `AuthContext` no importa Socket.io y **el archivo principal no crece**: `socket.io-client` va en un archivo aparte (≈13 kB gzip) que solo baja el panel; el principal sigue en ≈86 kB gzip. |
+| `hooks/useStockLive.js` | `useStockLive({ onUpdate, onLow })` se suscribe a `stock:updated` y `stock:low` y devuelve `{ connected }`. `applyStockUpdate(product, evento)` reemplaza el stock de la variante y el total **sin volver a pedir la lista** (Arquitectura §6). |
+| `hooks/useFetch.js` | Nuevo `setData()` para cambiar los datos en pantalla (stock en vivo) sin recargar. |
+| `pages/admin/inventory/components/LiveIndicator.jsx` | Etiqueta "Stock en vivo" / "Sin conexión en vivo" (texto + punto, no solo color). |
+
+### 2. Pantallas
+
+| Archivo | Ruta | Qué hace |
+|---|---|---|
+| `inventory/QuickSalePage.jsx` | `/admin/venta` (admin y vendedor) | Buscar por nombre o SKU → elegir variante (tarjetas con stock; las agotadas desactivadas) → cantidad con − / + (tope = stock) → total → **Registrar venta** (salida). Con un solo producto o un SKU de variante exacto, la variante queda elegida. Lista "Ventas de este turno" con el total. El stock se actualiza en vivo si otra persona vende. |
+| `inventory/components/ProductPicker.jsx` | — | Buscador con espera de 300 ms, patrón **combobox** accesible (flechas, Enter, Escape). **Enter elige el primero**: funciona con lector de código de barras (escribe el SKU y manda Enter). |
+| `inventory/MovementsPage.jsx` | `/admin/inventario` (admin) | Historial con fecha, producto (enlace al kárdex), tipo y motivo, cantidad con signo (+24 / −3), stock final, usuario y referencia. Filtros por tipo y fechas **en la URL**. Botones **Registrar entrada** y **Ajuste por conteo**. Se recarga sola si llega un movimiento estando en la página 1. |
+| `inventory/MovementForm.jsx` | (modal) | Entrada: cantidad que llega + n.º de factura, con vista previa "Stock: 0 → 24". Ajuste: se escribe **lo que se contó** y muestra "Diferencia: −1 · Stock: 3 → 2"; no deja guardar si es igual al stock. |
+| `inventory/KardexPage.jsx` | `/admin/kardex/:id` (admin y vendedor) | Stock total (resaltado si está en o bajo el mínimo) y por variante; filtro por variante; tabla cronológica con columnas **Entra / Sale / Saldo**, usuario y referencia. **Abre en la última página** (lo más reciente). El admin puede registrar entrada o ajuste desde aquí con el producto ya elegido. Se recarga si llega un movimiento de ese producto. |
+| `admin/components/StockAlerts.jsx` | Panel `/admin` | Alertas iniciales + **en vivo**: `stock:low` agrega la variante con la marca "Nueva"; `stock:updated` actualiza el número o la quita si se repuso sobre el mínimo. Enlace al kárdex. |
+| `products/ProductsPage.jsx` | `/admin/productos` | Stock en vivo en la tabla y enlace **Kárdex** en cada fila (también para el vendedor). |
+| `utils/movements.js` | — | Etiquetas de tipos y motivos, cantidad con signo. |
+
+### 3. Pruebas — total: 13 archivos, 63 pruebas, todas pasan
+
+Ninguna prueba abre una conexión real: `test/fakeSocket.js` reemplaza `api/socket.js` (en
+`test/setup.js`) y las pruebas simulan eventos del servidor con `serverEmit()`.
+
+| Archivo | Qué verifica |
+|---|---|
+| `QuickSalePage.test.jsx` (4) | Busca solo activos; manda `{ type: 'salida', productId, variantId, quantity }`; SKU exacto preselecciona la variante; tope de cantidad y error 409 del servidor; stock en vivo desactiva una variante agotada. |
+| `MovementsPage.test.jsx` (4) | Cantidades con signo y enlaces al kárdex; filtros de la URL a la API; entrada con factura; ajuste con diferencia, `countedStock` y bloqueo de conteo igual al stock. |
+| `KardexPage.test.jsx` (4) | Columnas Entra / Sale / Saldo; vendedor sin botones; abre en la última página; recarga solo con eventos de su producto. |
+| `http.test.js` (+1) | `onTokenChange` avisa en login, logout y 401. |
+| `StockAlerts.test.jsx` (5) | Sin alertas, alertas iniciales, `stock:low` agrega y `stock:updated` quita; `applyStockUpdate`. |
+
+### 4. Prueba de punta a punta contra el backend real
+
+Backend del repositorio con **Socket.io** y MongoDB en memoria (sin Atlas ni S3), dos pestañas
+con sesión de administrador:
+
+- **Pestaña 1, Panel:** 2 alertas iniciales (cuaderno agotado, BIC rojo con 3) y "Stock en vivo".
+- **Pestaña 2, Venta rápida:** escribir `ESF-BIC-AZ` + Enter (como un lector) elige la variante
+  Azul; vender 3 (8 → 5). En la pestaña 1 aparece **sola** "BIC · Azul · Nueva · 5 u.".
+- **Inventario:** entrada de 24 cuadernos con factura → aviso "+24, stock 24"; en el panel el
+  cuaderno **sale de las alertas** sin recargar.
+- **Kárdex del BIC:** ajuste por conteo de Rojo a 2 (diferencia −1) → tabla con Sale 3 / Saldo 5 y
+  Sale 1 / Saldo 2; en el panel la alerta de Rojo baja a 2 u.
+- **Celular (375 px):** venta rápida usable, sin desplazamiento horizontal. Sin errores en consola.
+
+### Pendiente
+
+- Probar con la cuenta de **vendedor** contra el backend real (las pruebas automáticas ya cubren
+  que solo ve venta, productos y kárdex sin botones de entrada/ajuste).
+- El catálogo público usará `useStockLive` en el incremento 4.
+

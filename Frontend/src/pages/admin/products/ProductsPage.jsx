@@ -5,6 +5,7 @@ import { deleteProduct, listProducts } from '../../../api/products.js';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { useDebounce } from '../../../hooks/useDebounce.js';
 import { useFetch } from '../../../hooks/useFetch.js';
+import { applyStockUpdate, useStockLive } from '../../../hooks/useStockLive.js';
 import { formatUSD } from '../../../utils/format.js';
 import { ROLES } from '../../../utils/roles.js';
 import Alert from '../../../components/Alert.jsx';
@@ -74,10 +75,15 @@ export default function ProductsPage() {
   }, [q]);
 
   const { data: categories } = useFetch((signal) => listCategories({ signal }), []);
-  const { data, error, loading, reload } = useFetch(
+  const { data, error, loading, reload, setData } = useFetch(
     (signal) => listProducts({ page, limit: PAGE_SIZE, q: params.get('q') ?? '', categoryId, active }, { signal }),
     [page, params.get('q'), categoryId, active],
   );
+
+  // Stock en vivo: una venta o entrada en otra pantalla cambia el stock aquí sin recargar.
+  useStockLive({
+    onUpdate: (u) => setData((d) => (d ? { ...d, items: d.items.map((p) => applyStockUpdate(p, u)) } : d)),
+  });
 
   const categoryOptions = (categories ?? []).map((c) => ({ value: c._id, label: c.name }));
   const hasFilters = Boolean(params.get('q') || categoryId || active);
@@ -163,7 +169,7 @@ export default function ProductsPage() {
                     <th scope="col" className="hidden px-4 py-3 text-right lg:table-cell">Costo</th>
                     <th scope="col" className="px-4 py-3 text-right">Stock</th>
                     <th scope="col" className="px-4 py-3">Estado</th>
-                    {isAdmin && <th scope="col" className="px-4 py-3"><span className="sr-only">Acciones</span></th>}
+                    <th scope="col" className="px-4 py-3"><span className="sr-only">Acciones</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -199,9 +205,18 @@ export default function ProductsPage() {
                       <td className="hidden px-4 py-3 text-right tabular-nums text-slate-500 lg:table-cell dark:text-slate-400">{formatUSD(p.cost)}</td>
                       <td className="px-4 py-3 text-right"><StockBadge stock={p.stock} stockMin={p.stockMin} /></td>
                       <td className="px-4 py-3">{p.active ? <Badge tone="success">Activo</Badge> : <Badge>Inactivo</Badge>}</td>
-                      {isAdmin && (
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end gap-1">
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1">
+                          <Link
+                            to={`/admin/kardex/${p._id}`}
+                            aria-label={`Kárdex de ${p.name}`}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                          >
+                            <Icon name="book" className="h-4 w-4" />
+                            Kárdex
+                          </Link>
+                          {isAdmin && (
+                          <>
                             <Link
                               to={`/admin/productos/${p._id}`}
                               aria-label={`Editar ${p.name}`}
@@ -213,9 +228,10 @@ export default function ProductsPage() {
                             <Button variant="ghost" size="sm" icon="trash" className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40 dark:hover:text-red-300" aria-label={`Eliminar ${p.name}`} onClick={() => { setNotice(''); setToDelete(p); }}>
                               Eliminar
                             </Button>
-                          </div>
-                        </td>
-                      )}
+                          </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

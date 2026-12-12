@@ -18,6 +18,9 @@ const CategoriesPage = lazy(() => import('./pages/admin/categories/CategoriesPag
 const ProductsPage = lazy(() => import('./pages/admin/products/ProductsPage.jsx'));
 const ProductFormPage = lazy(() => import('./pages/admin/products/ProductFormPage.jsx'));
 const ImportCsvPage = lazy(() => import('./pages/admin/products/ImportCsvPage.jsx'));
+const QuickSalePage = lazy(() => import('./pages/admin/inventory/QuickSalePage.jsx'));
+const MovementsPage = lazy(() => import('./pages/admin/inventory/MovementsPage.jsx'));
+const KardexPage = lazy(() => import('./pages/admin/inventory/KardexPage.jsx'));
 
 // Pantallas ya construidas; las demás secciones muestran UpcomingPage.
 const ADMIN_PAGES = {
@@ -27,6 +30,9 @@ const ADMIN_PAGES = {
   'productos/nuevo': ProductFormPage,
   'productos/:id': ProductFormPage,
   'productos/importar': ImportCsvPage,
+  venta: QuickSalePage,
+  inventario: MovementsPage,
+  'kardex/:id': KardexPage,
 };
 
 export default function App() {

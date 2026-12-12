@@ -19,7 +19,7 @@ El avance por incremento y cada archivo agregado se registran en [docs/BITACORA.
 | Estilos | Tailwind CSS (plugin `@tailwindcss/vite`) | 4.3 |
 | Enrutamiento | React Router (`react-router`) | 8.5 |
 | Pruebas | Vitest + Testing Library + jsdom | 5.1 |
-| Tiempo real | socket.io-client | se agrega en el incremento 3 |
+| Tiempo real | socket.io-client | 4.8 |
 
 ## Puesta en marcha
 
@@ -71,15 +71,15 @@ Frontend/
     ├── App.jsx              Rutas; el panel se carga con React.lazy
     ├── index.css            Tailwind, paleta de la marca, tipografía, foco, reduced-motion, variante dark
     ├── api/http.js          Único cliente HTTP: URL base, JWT, manejo de 401
-    ├── api/                 auth.js, categories.js, products.js
+    ├── api/                 auth.js, categories.js, products.js, movements.js, socket.js (conexión única)
     ├── context/             AuthContext (sesión), ThemeContext (claro/oscuro/sistema)
-    ├── hooks/               useAuth, useTheme, useFetch, useDebounce
+    ├── hooks/               useAuth, useTheme, useFetch, useDebounce, useStockLive
     ├── components/          Icon (SVG), Button, Input, Select, Textarea, Modal, Badge, Alert,
     │                        Pagination, Spinner, EmptyState, ThemeToggle
     ├── layouts/             PublicLayout, AdminLayout
     ├── routes/              ProtectedRoute, adminRoutes (secciones, roles, menú)
-    ├── pages/               catalog/, auth/, admin/ (categories/, products/ con ImportCsvPage)
-    ├── utils/               roles.js, format.js (USD es-EC), apiErrors.js, download.js
+    ├── pages/               catalog/, auth/, admin/ (categories/, products/, inventory/, components/StockAlerts)
+    ├── utils/               roles.js, format.js (USD es-EC), apiErrors.js, download.js, movements.js
     └── test/                Configuración y utilidades de pruebas
 ```
 
