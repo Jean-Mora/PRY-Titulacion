@@ -2,10 +2,13 @@
  * Inventario basado en movimientos. No conoce req ni res.
  *
  * Reglas (Arquitectura §5):
- *  1. El stock solo cambia por un movimiento. La salida aplica $inc con la
- *     condición stock >= cantidad en UNA sola operación atómica de MongoDB:
- *     si dos ventas llegan a la vez por la última unidad, solo una pasa y el
- *     stock nunca queda negativo. Si no alcanza, no se registra nada.
+ *  1. El stock solo cambia por un movimiento, siempre con UNA operación atómica
+ *     de MongoDB ($inc), así ventas simultáneas nunca se pisan.
+ *     - ALLOW_NEGATIVE_STOCK=true (por defecto, decisión del autor): la venta
+ *       se registra aunque no haya stock y el stock puede quedar negativo.
+ *     - ALLOW_NEGATIVE_STOCK=false (regla original de la arquitectura): el $inc
+ *       lleva la condición stock >= cantidad; si no alcanza, 409 y no se
+ *       registra nada.
  *  2. El stock vive en la variante; el del producto es la suma (virtual).
  *  3. Cada movimiento guarda el stock resultante (stockAfter).
  *
@@ -17,6 +20,7 @@
  * Tras cada movimiento se emite stock:updated (a todos) y, si la variante
  * cruza su stock mínimo hacia abajo, stock:low (sala staff).
  */
+const env = require('../../config/env');
 const AppError = require('../../utils/AppError');
 const logger = require('../../utils/logger');
 const { toSkip, buildPage } = require('../../utils/pagination');
@@ -67,8 +71,10 @@ async function changeStock({ type, productId, variantId, quantity, countedStock,
   }
 
   if (type === 'salida') {
+    // Con stock negativo permitido no hay condición; si no, solo descuenta si alcanza.
+    const match = env.ALLOW_NEGATIVE_STOCK ? { _id: variantId } : { _id: variantId, stock: { $gte: quantity } };
     const updated = await Product.findOneAndUpdate(
-      { _id: productId, variants: { $elemMatch: { _id: variantId, stock: { $gte: quantity } } } },
+      { _id: productId, variants: { $elemMatch: match } },
       { $inc: { 'variants.$.stock': -quantity } },
       { new: true, projection: PRODUCT_FIELDS, lean: true },
     );
@@ -287,4 +293,9 @@ async function lowStock() {
   }));
 }
 
-module.exports = { applyMovement, register, list, kardex, lowStock, DEFAULT_REASON };
+/** Configuración del inventario que el frontend necesita para validar en pantalla. */
+function settings() {
+  return { allowNegativeStock: env.ALLOW_NEGATIVE_STOCK };
+}
+
+module.exports = { applyMovement, register, list, kardex, lowStock, settings, DEFAULT_REASON };

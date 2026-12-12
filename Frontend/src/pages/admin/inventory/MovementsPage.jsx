@@ -4,7 +4,7 @@ import { listMovements } from '../../../api/movements.js';
 import { useFetch } from '../../../hooks/useFetch.js';
 import { useStockLive } from '../../../hooks/useStockLive.js';
 import { formatDateTime } from '../../../utils/format.js';
-import { REASON_LABELS, TYPE_LABELS, TYPE_TONES, formatSigned, signedQuantity } from '../../../utils/movements.js';
+import { REASON_LABELS, TYPE_LABELS, TYPE_TONES, formatSigned, formatStock, signedQuantity } from '../../../utils/movements.js';
 import Alert from '../../../components/Alert.jsx';
 import Badge from '../../../components/Badge.jsx';
 import Button from '../../../components/Button.jsx';
@@ -121,7 +121,7 @@ export default function MovementsPage() {
             setForm(null);
             const label = variant.label !== 'Única' ? ` (${variant.label})` : '';
             setNotice(
-              `${DONE[movement.type]}: ${product.name}${label}, ${formatSigned(signedQuantity(movement))}. Stock actual: ${variant.stock}.`,
+              `${DONE[movement.type]}: ${product.name}${label}, ${formatSigned(signedQuantity(movement))}. Stock actual: ${formatStock(variant.stock)}.`,
             );
             if (page === 1) reload();
             else updateParams({ pagina: 1 });
@@ -169,7 +169,7 @@ function MovementsTable({ items, loading }) {
                 <td className={`px-4 py-3 text-right font-semibold tabular-nums ${qty > 0 ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                   {formatSigned(qty)}
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-900 dark:text-slate-100">{m.stockAfter}</td>
+                <td className={`px-4 py-3 text-right tabular-nums ${m.stockAfter < 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{formatStock(m.stockAfter)}</td>
                 <td className="hidden px-4 py-3 text-slate-600 md:table-cell dark:text-slate-400">{m.user?.name ?? '—'}</td>
                 <td className="hidden px-4 py-3 text-slate-600 lg:table-cell dark:text-slate-400">{m.reference || '—'}</td>
               </tr>

@@ -72,6 +72,7 @@ export default function StockAlerts() {
         <ul aria-live="polite" className="divide-y divide-slate-200 dark:divide-slate-800">
           {items.map((a) => {
             const out = a.stock <= 0;
+            const short = a.stock < 0;
             const isNew = fresh.has(String(a.variantId));
             return (
               <li key={a.variantId} className={`flex items-center gap-3 px-5 py-3 ${isNew ? 'animate-fade-in bg-amber-50/60 dark:bg-amber-950/30' : ''}`}>
@@ -84,7 +85,7 @@ export default function StockAlerts() {
                   <p className="text-xs text-slate-500 dark:text-slate-400">{a.sku} · mínimo {a.stockMin}</p>
                 </div>
                 <span className={`text-right text-sm font-semibold tabular-nums ${out ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-300'}`}>
-                  {out ? 'Agotado' : `${a.stock} u.`}
+                  {short ? `Faltan ${Math.abs(a.stock)} u.` : out ? 'Agotado' : `${a.stock} u.`}
                 </span>
                 <Link
                   to={`/admin/kardex/${a.productId}`}

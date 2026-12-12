@@ -66,9 +66,10 @@ describe('Product', () => {
     expect(raw.stock).toBeUndefined();
   });
 
-  test('una variante no puede tener stock negativo ni decimal', async () => {
-    await expect(Product.create({ ...base(), variants: [{ sku: 'A', stock: -1 }] })).rejects.toThrow(/negativo/);
+  test('el stock de una variante es entero; puede ser negativo (venta sin stock permitida)', async () => {
     await expect(Product.create({ ...base(), variants: [{ sku: 'A', stock: 1.5 }] })).rejects.toThrow(/entero/);
+    const p = await Product.create({ ...base(), variants: [{ sku: 'A', stock: -2 }] });
+    expect(p.stock).toBe(-2);
   });
 
   test('sku de producto único', async () => {
@@ -101,8 +102,9 @@ describe('Movement', () => {
     await expect(Movement.create({ ...base(), type: 'ajuste', reason: 'conteo', quantity: 0 })).rejects.toThrow(/0 unidades/);
   });
 
-  test('stockAfter nunca negativo; no tiene updatedAt', async () => {
-    await expect(Movement.create({ ...base(), type: 'salida', reason: 'venta', quantity: 1, stockAfter: -1 })).rejects.toThrow();
+  test('stockAfter entero (puede ser negativo); no tiene updatedAt', async () => {
+    await expect(Movement.create({ ...base(), type: 'salida', reason: 'venta', quantity: 1, stockAfter: 0.5 })).rejects.toThrow(/entero/);
+    await expect(Movement.create({ ...base(), type: 'salida', reason: 'venta', quantity: 1, stockAfter: -1 })).resolves.toBeTruthy();
     const m = await Movement.create({ ...base(), type: 'entrada', reason: 'compra', quantity: 1 });
     expect(m.createdAt).toBeInstanceOf(Date);
     expect(m.updatedAt).toBeUndefined();

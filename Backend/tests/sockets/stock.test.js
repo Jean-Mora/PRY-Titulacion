@@ -1,6 +1,9 @@
 /**
  * Socket.io de inventario con un cliente real: quién recibe cada evento.
  */
+// Modo estricto: este archivo prueba la venta rechazada por falta de stock.
+process.env.ALLOW_NEGATIVE_STOCK = 'false';
+
 const http = require('node:http');
 const { Server } = require('socket.io');
 const { io: connect } = require('socket.io-client');

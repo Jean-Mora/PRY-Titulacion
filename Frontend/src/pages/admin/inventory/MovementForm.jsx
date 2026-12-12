@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createMovement } from '../../../api/movements.js';
 import { applyStockUpdate, useStockLive } from '../../../hooks/useStockLive.js';
-import { formatSigned } from '../../../utils/movements.js';
+import { formatSigned, formatStock } from '../../../utils/movements.js';
 import { fieldErrors } from '../../../utils/apiErrors.js';
 import Alert from '../../../components/Alert.jsx';
 import Button from '../../../components/Button.jsx';
@@ -122,7 +122,7 @@ export default function MovementForm({ type, initialProduct = null, onClose, onS
             <Select
               label="Variante"
               placeholder={product.variants.length > 1 ? 'Elige la variante' : undefined}
-              options={product.variants.map((v) => ({ value: String(v._id), label: `${v.label} · ${v.sku} · stock ${v.stock}` }))}
+              options={product.variants.map((v) => ({ value: String(v._id), label: `${v.label} · ${v.sku} · stock ${formatStock(v.stock)}` }))}
               value={variantId}
               onChange={(e) => {
                 setVariantId(e.target.value);
@@ -144,7 +144,7 @@ export default function MovementForm({ type, initialProduct = null, onClose, onS
                   setErrors((x) => ({ ...x, amount: undefined }));
                 }}
                 error={errors.amount}
-                hint={variant ? `Stock actual: ${variant.stock}` : undefined}
+                hint={variant ? `Stock actual: ${formatStock(variant.stock)}` : undefined}
               />
               <Input
                 label={type === 'entrada' ? 'Referencia (n.º de factura)' : 'Nota (opcional)'}
@@ -156,14 +156,14 @@ export default function MovementForm({ type, initialProduct = null, onClose, onS
               />
             </div>
 
-            {variant && after !== null && after >= 0 && (
+            {variant && after !== null && (
               <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900 dark:bg-brand-950 dark:text-brand-200">
                 {type === 'entrada' ? (
-                  <>Stock: {variant.stock} → <strong className="tabular-nums">{after}</strong></>
+                  <>Stock: {formatStock(variant.stock)} → <strong className="tabular-nums">{formatStock(after)}</strong>{after < 0 ? ' (sigue en negativo)' : ''}</>
                 ) : (
                   <>
-                    Diferencia: <strong className="tabular-nums">{formatSigned(diff)}</strong> · Stock: {variant.stock} →{' '}
-                    <strong className="tabular-nums">{after}</strong>
+                    Diferencia: <strong className="tabular-nums">{formatSigned(diff)}</strong> · Stock: {formatStock(variant.stock)} →{' '}
+                    <strong className="tabular-nums">{formatStock(after)}</strong>
                   </>
                 )}
               </p>

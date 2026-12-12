@@ -50,6 +50,14 @@ const schema = z.object({
   // Solo desarrollo y pruebas: sin bucket, las imágenes se guardan en esta carpeta
   // y se sirven en /api/uploads. En producción se exige S3.
   UPLOADS_DIR: z.string().default('uploads'),
+
+  // Inventario: true (por defecto, decisión del autor del 11-dic-2026) deja vender
+  // aunque el stock quede negativo; false vuelve a la regla de la arquitectura
+  // (§5: la venta se rechaza con 409 si no hay stock suficiente).
+  ALLOW_NEGATIVE_STOCK: z
+    .enum(['true', 'false'], { error: 'ALLOW_NEGATIVE_STOCK debe ser true o false' })
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const testDefaults = isTest

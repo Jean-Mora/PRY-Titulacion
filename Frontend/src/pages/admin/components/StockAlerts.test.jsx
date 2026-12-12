@@ -26,6 +26,11 @@ describe('StockAlerts', () => {
     expect(await screen.findByText(/Todo en orden/)).toBeInTheDocument();
   });
 
+  it('una variante en negativo se muestra como faltante', async () => {
+    renderAlerts([alert({ stock: -2 })]);
+    expect(await screen.findByText('Faltan 2 u.')).toBeInTheDocument();
+  });
+
   it('lista las alertas iniciales con enlace al kárdex', async () => {
     renderAlerts([alert({ stock: 0 })]);
     expect(await screen.findByText('Agotado')).toBeInTheDocument();

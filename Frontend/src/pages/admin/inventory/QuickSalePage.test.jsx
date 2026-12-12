@@ -103,4 +103,57 @@ describe('QuickSalePage', () => {
     expect(rojo).toBeDisabled();
     expect(rojo.closest('label')).toHaveTextContent('Agotado');
   });
+
+  describe('con stock negativo permitido (ALLOW_NEGATIVE_STOCK)', () => {
+    const allow = { 'GET /api/movements/settings': () => jsonResponse({ allowNegativeStock: true }) };
+
+    it('no bloquea: deja vender más que el stock, avisa en cuánto quedará y manda la venta', async () => {
+      const fetch = renderPage({
+        ...allow,
+        'POST /api/movements': () =>
+          jsonResponse(
+            {
+              movement: { _id: 'm1', type: 'salida', quantity: 4, createdAt: '2026-12-11T15:00:00Z' },
+              product: { _id: 'p1', name: 'Esferográfico BIC', stock: 3 },
+              variant: { _id: 'v2', label: 'Rojo', stock: -2 },
+            },
+            201,
+          ),
+      });
+      const user = userEvent.setup();
+      await pick(user);
+      await user.click(screen.getByRole('radio', { name: /Rojo/ }));
+      for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole('button', { name: 'Sumar 1' }));
+      expect(screen.getByRole('button', { name: 'Sumar 1' })).toBeEnabled();
+      expect(screen.getByText(/faltan 2 u\./)).toHaveTextContent('quedará en −2');
+
+      await user.click(screen.getByRole('button', { name: 'Registrar venta' }));
+      expect(await screen.findByText(/Quedan −2/)).toBeInTheDocument();
+      const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(JSON.parse(post[1].body)).toMatchObject({ variantId: 'v2', quantity: 4 });
+    });
+
+    it('las variantes agotadas o en negativo se pueden elegir', async () => {
+      const SOLD_OUT = { ...BIC, variants: [{ _id: 'v1', sku: 'ESF-BIC-AZ', label: 'Azul', stock: 0 }, { _id: 'v2', sku: 'ESF-BIC-RO', label: 'Rojo', stock: -3 }] };
+      renderPage({ ...allow, 'GET /api/products': () => jsonResponse({ items: [SOLD_OUT], page: 1, pages: 1, total: 1 }) });
+      const user = userEvent.setup();
+      await pick(user);
+      expect(screen.getByRole('radio', { name: /Azul/ })).toBeEnabled();
+      expect(screen.getByRole('radio', { name: /Rojo/ }).closest('label')).toHaveTextContent('−3 u.');
+      await user.click(screen.getByRole('radio', { name: /Rojo/ }));
+      expect(screen.getByRole('button', { name: 'Registrar venta' })).toBeEnabled();
+    });
+  });
+
+  it('sin stock negativo permitido, las variantes agotadas siguen bloqueadas', async () => {
+    const SOLD_OUT = { ...BIC, variants: [{ _id: 'v1', sku: 'ESF-BIC-AZ', label: 'Azul', stock: 0 }, { _id: 'v2', sku: 'ESF-BIC-RO', label: 'Rojo', stock: 2 }] };
+    renderPage({
+      'GET /api/movements/settings': () => jsonResponse({ allowNegativeStock: false }),
+      'GET /api/products': () => jsonResponse({ items: [SOLD_OUT], page: 1, pages: 1, total: 1 }),
+    });
+    const user = userEvent.setup();
+    await pick(user);
+    expect(screen.getByRole('radio', { name: /Azul/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Rojo/ })).toBeChecked(); // la única con stock
+  });
 });

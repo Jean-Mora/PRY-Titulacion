@@ -5,7 +5,7 @@ import { useAuth } from '../../../hooks/useAuth.js';
 import { useFetch } from '../../../hooks/useFetch.js';
 import { useStockLive } from '../../../hooks/useStockLive.js';
 import { formatDateTime } from '../../../utils/format.js';
-import { REASON_LABELS, TYPE_LABELS, TYPE_TONES, signedQuantity } from '../../../utils/movements.js';
+import { REASON_LABELS, TYPE_LABELS, TYPE_TONES, formatStock, signedQuantity } from '../../../utils/movements.js';
 import { ROLES } from '../../../utils/roles.js';
 import Alert from '../../../components/Alert.jsx';
 import Badge from '../../../components/Badge.jsx';
@@ -115,14 +115,18 @@ export default function KardexPage() {
       <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         <li className={`rounded-xl p-4 ring-1 ${low ? 'bg-amber-50 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-900' : 'bg-white ring-slate-200 dark:bg-slate-900 dark:ring-slate-800'}`}>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Stock total</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{product.stock}</p>
-          {low && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">En o bajo el mínimo</p>}
+          <p className={`mt-1 text-2xl font-bold tabular-nums ${product.stock < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{formatStock(product.stock)}</p>
+          {product.stock < 0 ? (
+            <p className="text-xs font-semibold text-red-700 dark:text-red-300">Faltante: registra una entrada o un ajuste</p>
+          ) : (
+            low && <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">En o bajo el mínimo</p>
+          )}
         </li>
         {product.variants.length > 1 &&
           product.variants.map((v) => (
             <li key={v._id} className="rounded-xl bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
               <p className="truncate text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{v.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{v.stock}</p>
+              <p className={`mt-1 text-2xl font-bold tabular-nums ${v.stock < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{formatStock(v.stock)}</p>
               <p className="truncate text-xs text-slate-500 dark:text-slate-400">{v.sku}</p>
             </li>
           ))}
@@ -173,7 +177,7 @@ export default function KardexPage() {
                         </td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums text-green-700 dark:text-green-400">{qty > 0 ? qty : ''}</td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums text-red-600 dark:text-red-400">{qty < 0 ? Math.abs(qty) : ''}</td>
-                        <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100">{m.stockAfter}</td>
+                        <td className={`px-4 py-3 text-right font-bold tabular-nums ${m.stockAfter < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{formatStock(m.stockAfter)}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{m.user?.name ?? '—'}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{m.reference || '—'}</td>
                       </tr>

@@ -19,4 +19,8 @@ async function alerts(_req, res) {
   res.json({ items: await movementsService.lowStock() });
 }
 
-module.exports = { create, list, kardex, alerts };
+function settings(_req, res) {
+  res.json(movementsService.settings());
+}
+
+module.exports = { create, list, kardex, alerts, settings };
