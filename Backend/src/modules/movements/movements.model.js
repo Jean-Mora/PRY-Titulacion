@@ -45,6 +45,9 @@ const movementSchema = new Schema(
 );
 
 movementSchema.index({ productId: 1, variantId: 1, createdAt: -1 });
+// Listado general (GET /api/movements): por fecha y por tipo + fecha.
+movementSchema.index({ createdAt: -1 });
+movementSchema.index({ type: 1, createdAt: -1 });
 
 movementSchema.pre('validate', function checkConsistency() {
   if (this.type && this.reason && !REASONS_BY_TYPE[this.type]?.includes(this.reason)) {

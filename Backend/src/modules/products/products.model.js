@@ -90,5 +90,12 @@ productSchema.pre('validate', function defaults() {
   }
 });
 
+/** Etiqueta de una variante como objeto plano (consultas .lean(), sin virtuales). */
+function variantLabel(v) {
+  const parts = [v?.color, v?.size, v?.model].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Única';
+}
+
 module.exports = model('Product', productSchema);
 module.exports.TAGS = TAGS;
+module.exports.variantLabel = variantLabel;

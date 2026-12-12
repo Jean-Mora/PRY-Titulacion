@@ -122,8 +122,21 @@ Listados paginados: `{ items, page, limit, total, pages }` (`?page=1&limit=20`, 
 | `POST /api/products/:id/image` | Admin | `{ product }` — multipart, campo `image` (JPG/PNG/WebP, máx. 5 MB) |
 | `DELETE /api/products/:id/image` | Admin | `{ product }` sin imagen |
 | `POST /api/products/import` | Admin | multipart, campo `file` (CSV). `?dryRun=true` = vista previa. `{ rows, valid[], errors[{ line, sku, column, message }], created }` |
+| `POST /api/movements` | Admin: entrada, salida, ajuste · Vendedor: solo salida | `201 { movement, product, variant }`. Body: `{ type, productId, variantId, quantity }` (entrada/salida) o `{ type: 'ajuste', productId, variantId, countedStock }`; `reference` opcional. 409 `INSUFFICIENT_STOCK` |
+| `GET /api/movements` | Admin | Listado paginado, más reciente primero (`from`, `to`, `type`, `productId`) |
+| `GET /api/products/:id/kardex` | Admin, vendedor | `{ product, items, page, total… }` en orden cronológico (`variantId` opcional) |
+| `GET /api/products/alerts` | Admin, vendedor | `{ items }`: variantes en o bajo su stock mínimo |
 
 Autenticación: cabecera `Authorization: Bearer <token>`. El token dura 8 horas.
+
+### Tiempo real (Socket.io)
+
+Conexión: `io({ auth: { token } })` para el panel (entra a la sala `staff`); sin token para el catálogo.
+
+| Evento | Quién lo recibe | Contenido |
+|---|---|---|
+| `stock:updated` | Todos, después de cada movimiento | `{ productId, variantId, stock, productStock }` |
+| `stock:low` | Solo `staff`, cuando una variante cruza hacia su stock mínimo | `{ productId, variantId, sku, name, label, stock, stockMin }` |
 
 ### Imágenes
 
