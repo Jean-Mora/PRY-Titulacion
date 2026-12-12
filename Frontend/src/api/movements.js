@@ -43,3 +43,13 @@ export function getKardex(productId, params, opts) {
 export async function listStockAlerts(opts) {
   return (await http.get('/api/products/alerts', opts)).items;
 }
+
+/**
+ * Configuración del inventario (admin y vendedor).
+ *   GET /api/movements/settings → { allowNegativeStock }
+ * Con allowNegativeStock la venta no se bloquea por falta de stock: el stock
+ * puede quedar negativo (faltante que se corrige con una entrada o un ajuste).
+ */
+export function getInventorySettings(opts) {
+  return http.get('/api/movements/settings', opts);
+}

@@ -7,6 +7,7 @@ import { useDebounce } from '../../../hooks/useDebounce.js';
 import { useFetch } from '../../../hooks/useFetch.js';
 import { applyStockUpdate, useStockLive } from '../../../hooks/useStockLive.js';
 import { formatUSD } from '../../../utils/format.js';
+import { formatStock } from '../../../utils/movements.js';
 import { ROLES } from '../../../utils/roles.js';
 import Alert from '../../../components/Alert.jsx';
 import Badge from '../../../components/Badge.jsx';
@@ -25,9 +26,10 @@ const STATUS_OPTIONS = [
   { value: 'false', label: 'Inactivos' },
 ];
 
-/** Etiqueta de stock: Agotado, Stock bajo (≤ mínimo) o la cantidad. */
+/** Etiqueta de stock: Faltante (negativo), Agotado, Stock bajo (≤ mínimo) o la cantidad. */
 export function StockBadge({ stock, stockMin }) {
-  if (stock <= 0) return <Badge tone="danger">Agotado</Badge>;
+  if (stock < 0) return <Badge tone="danger">{formatStock(stock)} · faltante</Badge>;
+  if (stock === 0) return <Badge tone="danger">Agotado</Badge>;
   if (stockMin > 0 && stock <= stockMin) return <Badge tone="warning">{stock} · bajo</Badge>;
   return <span className="tabular-nums text-slate-700 dark:text-slate-300">{stock}</span>;
 }

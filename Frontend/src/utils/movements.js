@@ -19,3 +19,8 @@ export function formatSigned(n) {
   if (n < 0) return `−${Math.abs(n)}`;
   return '0';
 }
+
+/** Stock para mostrar: el negativo con signo menos tipográfico (−2), nunca "Agotado" a secas. */
+export function formatStock(n) {
+  return n < 0 ? `−${Math.abs(n)}` : String(n);
+}

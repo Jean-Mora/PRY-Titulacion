@@ -29,7 +29,8 @@ const cell =
 /**
  * Editor de variantes (color, tamaño, modelo) de un producto.
  * - El stock se muestra pero no se edita aquí.
- * - Una variante con stock no se puede quitar (el backend también lo impide).
+ * - Una variante con stock distinto de 0 (positivo o faltante negativo) no se
+ *   puede quitar; el backend también lo impide (409 VARIANT_HAS_STOCK).
  * - Sin variantes, el backend crea la variante "Única" con el SKU del producto.
  */
 export default function VariantEditor({ rows, onChange, productSku, errors = {} }) {
@@ -87,8 +88,8 @@ export default function VariantEditor({ rows, onChange, productSku, errors = {} 
                       size="sm"
                       icon="trash"
                       onClick={() => remove(r.key)}
-                      disabled={r.stock > 0}
-                      title={r.stock > 0 ? 'Tiene stock: registra un ajuste a 0 antes de quitarla' : undefined}
+                      disabled={r.stock !== 0}
+                      title={r.stock !== 0 ? 'Tiene stock distinto de 0: registra un ajuste a 0 antes de quitarla' : undefined}
                       aria-label={`Quitar variante ${i + 1}`}
                     >
                       Quitar

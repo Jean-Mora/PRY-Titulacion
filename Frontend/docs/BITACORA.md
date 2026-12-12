@@ -479,3 +479,50 @@ con sesión de administrador:
   que solo ve venta, productos y kárdex sin botones de entrada/ajuste).
 - El catálogo público usará `useStockLive` en el incremento 4.
 
+---
+
+## Incremento 3 — ajuste: venta con stock negativo (pedido del propietario)
+
+- **Fecha:** 11 de diciembre de 2026
+- **Rama:** `feat/stock-negativo` (desde `main` después del PR #6)
+- **Pedido:** "por el momento no quiero que tenga la validación de que no se puede vender incluso
+  si está en menos el stock". El backend agregó `ALLOW_NEGATIVE_STOCK` (por defecto `true`) y
+  `GET /api/movements/settings → { allowNegativeStock }`; este cambio es la parte del frontend.
+
+### Qué cambió
+
+| Archivo | Cambio |
+|---|---|
+| `api/movements.js` | `getInventorySettings()`. |
+| `hooks/useInventorySettings.js` (nuevo) | Lee la configuración **una vez** por carga de la app. Mientras carga o si falla, asume `false` (bloquear), que es lo más seguro; el backend decide de todas formas. |
+| `utils/movements.js` | `formatStock(n)`: el negativo se muestra con signo menos (−2). |
+| `inventory/QuickSalePage.jsx` | Con `allowNegativeStock`: las variantes agotadas o en negativo **se pueden elegir**, la cantidad **no tiene tope**, y si se pide más de lo que hay aparece un aviso ámbar *"Stock insuficiente: faltan 2 u. La venta se registra igual y el stock de Rojo quedará en −2…"*. La confirmación dice "Quedan −2 (faltante: regístralo con una entrada)". Sin la opción, todo queda como antes (bloqueo y error 409 del servidor). |
+| `inventory/components/ProductPicker.jsx` | "Agotado" solo con 0; con negativo muestra "−2 u.". |
+| `inventory/MovementForm.jsx` | La vista previa "Stock: X → Y" se muestra también con negativos (p. ej. entrada sobre −2: "Stock: −2 → 3"); avisa "(sigue en negativo)". |
+| `inventory/KardexPage.jsx`, `MovementsPage.jsx` | Saldos y stock negativos en rojo con signo menos; en el kárdex, "Faltante: registra una entrada o un ajuste". |
+| `components/StockAlerts.jsx` | Negativo → "Faltan 2 u." (el backend ya incluye estas variantes en las alertas). |
+| `products/ProductsPage.jsx` | `StockBadge`: "−2 · faltante" en rojo. |
+
+### Pruebas — 13 archivos, 68 pruebas, todas pasan
+
+- `QuickSalePage.test.jsx` (+3): con la opción activa deja vender 4 con 2 en stock, muestra
+  "quedará en −2" y manda la venta; variantes en 0 o negativas se pueden elegir; con la opción
+  desactivada la agotada sigue bloqueada y se elige sola la única con stock.
+- `StockAlerts.test.jsx` (+1): una variante en −2 se muestra "Faltan 2 u.".
+- `ProductFormPage.test.jsx` (+1): una variante en negativo no se puede quitar.
+- `test/setup.js`: limpia la configuración guardada entre pruebas.
+
+### Verificación contra el backend real (valor por defecto `ALLOW_NEGATIVE_STOCK=true`)
+
+Como **vendedor**: venta rápida de 5 esferos rojos con 3 en stock → aviso "faltan 2 u.", venta
+registrada, "Quedan −2". En el panel la alerta dice "Faltan 2 u."; en Productos el total del BIC
+baja a 6 (8 azul − 2 rojo).
+
+### A tener en cuenta
+
+- **Quitar variantes con faltante:** el backend no deja quitar una variante con stock **distinto de
+  0** (409 `VARIANT_HAS_STOCK`), ni eliminar un producto con alguna variante ≠ 0, así que el
+  faltante no se pierde. En `VariantEditor` el botón **Quitar** ahora se desactiva con
+  `stock !== 0` (antes `> 0`) y su ayuda dice "Tiene stock distinto de 0: registra un ajuste a 0
+  antes de quitarla", para que no aparezca habilitado y luego falle.
+

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { listProducts } from '../../../../api/products.js';
 import { useDebounce } from '../../../../hooks/useDebounce.js';
 import { formatUSD } from '../../../../utils/format.js';
+import { formatStock } from '../../../../utils/movements.js';
 import Icon from '../../../../components/Icon.jsx';
 import Spinner from '../../../../components/Spinner.jsx';
 
@@ -131,7 +132,7 @@ export default function ProductPicker({ onSelect, label = 'Buscar producto', aut
                   </span>
                 </span>
                 <span className={`shrink-0 text-sm tabular-nums ${p.stock > 0 ? 'text-slate-600 dark:text-slate-300' : 'font-semibold text-red-600 dark:text-red-400'}`}>
-                  {p.stock > 0 ? `${p.stock} u.` : 'Agotado'}
+                  {p.stock === 0 ? 'Agotado' : `${formatStock(p.stock)} u.`}
                 </span>
               </li>
             ))

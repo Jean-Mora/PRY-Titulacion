@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { createMovement } from '../../../api/movements.js';
 import { applyStockUpdate, useStockLive } from '../../../hooks/useStockLive.js';
+import { useInventorySettings } from '../../../hooks/useInventorySettings.js';
+import { formatStock } from '../../../utils/movements.js';
 import { formatUSD, formatDateTime } from '../../../utils/format.js';
 import Alert from '../../../components/Alert.jsx';
 import Button from '../../../components/Button.jsx';
@@ -14,6 +16,10 @@ import LiveIndicator from './components/LiveIndicator.jsx';
  * Buscar por nombre o SKU → elegir variante y cantidad → confirmar.
  * Registra una salida por venta; el stock se actualiza al instante en todas
  * las pantallas por Socket.io (stock:updated).
+ *
+ * Si el servidor permite stock negativo (GET /api/movements/settings), la
+ * venta NO se bloquea por falta de stock: se avisa que quedará en negativo y
+ * se registra igual. Si no lo permite, se limita la cantidad al stock.
  */
 export default function QuickSalePage() {
   const [product, setProduct] = useState(null);
@@ -27,15 +33,21 @@ export default function QuickSalePage() {
     onUpdate: (u) => setProduct((p) => applyStockUpdate(p, u)),
   });
 
+  const { allowNegativeStock } = useInventorySettings();
   const variant = product?.variants.find((v) => String(v._id) === String(variantId));
   const max = variant?.stock ?? 0;
+  // Con stock negativo permitido no hay tope; si no, el tope es el stock.
+  const limited = !allowNegativeStock;
+  const shortBy = variant && quantity > max ? quantity - Math.max(max, 0) : 0;
 
   const select = (p, matchedVariantId) => {
     setError('');
     setProduct(p);
     const inStock = p.variants.filter((v) => v.stock > 0);
-    // Variante por SKU escaneado; si no, la única (o la única con stock).
-    const preset = matchedVariantId ?? (p.variants.length === 1 ? p.variants[0]._id : inStock.length === 1 ? inStock[0]._id : '');
+    // Variante por SKU escaneado; si no, la única. Si se bloquea sin stock, también la única con stock.
+    const preset =
+      matchedVariantId ??
+      (p.variants.length === 1 ? p.variants[0]._id : !allowNegativeStock && inStock.length === 1 ? inStock[0]._id : '');
     setVariantId(preset ? String(preset) : '');
     setQuantity(1);
   };
@@ -51,7 +63,9 @@ export default function QuickSalePage() {
     e.preventDefault();
     if (!variant) return setError('Elige la variante.');
     if (!Number.isInteger(quantity) || quantity < 1) return setError('La cantidad debe ser un número entero mayor que 0.');
-    if (quantity > max) return setError(`Solo hay ${max} unidad${max === 1 ? '' : 'es'} de ${variant.label}.`);
+    if (limited && quantity > max) {
+      return setError(`Solo hay ${Math.max(max, 0)} unidad${max === 1 ? '' : 'es'} de ${variant.label}.`);
+    }
 
     setSaving(true);
     setError('');
@@ -94,7 +108,8 @@ export default function QuickSalePage() {
           {lastSale && !product && (
             <Alert tone="success" className="mb-4">
               Venta registrada: {lastSale.quantity} × {lastSale.name}
-              {lastSale.label !== 'Única' ? ` (${lastSale.label})` : ''}. Quedan {lastSale.stockAfter}.
+              {lastSale.label !== 'Única' ? ` (${lastSale.label})` : ''}. Quedan {formatStock(lastSale.stockAfter)}
+              {lastSale.stockAfter < 0 ? ' (faltante: regístralo con una entrada)' : ''}.
             </Alert>
           )}
 
@@ -122,7 +137,8 @@ export default function QuickSalePage() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   {product.variants.map((v) => {
                     const selected = String(v._id) === String(variantId);
-                    const out = v.stock <= 0;
+                    const empty = v.stock <= 0;
+                    const out = empty && limited; // solo se bloquea si no se permite stock negativo
                     return (
                       <label
                         key={v._id}
@@ -140,7 +156,7 @@ export default function QuickSalePage() {
                           disabled={out}
                           onChange={() => {
                             setVariantId(String(v._id));
-                            setQuantity((q) => Math.min(Math.max(q, 1), v.stock));
+                            setQuantity((q) => (limited ? Math.min(Math.max(q, 1), v.stock) : Math.max(q, 1)));
                           }}
                           className="h-4 w-4 accent-brand-700"
                         />
@@ -148,8 +164,8 @@ export default function QuickSalePage() {
                           <span className="block font-medium text-slate-900 dark:text-slate-100">{v.label}</span>
                           <span className="block text-xs text-slate-500 dark:text-slate-400">{v.sku}</span>
                         </span>
-                        <span className={`text-sm tabular-nums ${out ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
-                          {out ? 'Agotado' : `${v.stock} u.`}
+                        <span className={`text-sm tabular-nums ${empty ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                          {v.stock === 0 ? 'Agotado' : `${formatStock(v.stock)} u.`}
                         </span>
                       </label>
                     );
@@ -170,18 +186,28 @@ export default function QuickSalePage() {
                     type="number"
                     inputMode="numeric"
                     min="1"
-                    max={max || undefined}
+                    max={limited && max > 0 ? max : undefined}
                     step="1"
                     value={quantity}
                     onChange={(e) => setQuantity(Number.parseInt(e.target.value, 10) || 0)}
                     className="h-11 w-24 rounded-lg border border-slate-300 bg-white text-center text-lg font-semibold tabular-nums text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
-                  <Button variant="secondary" aria-label="Sumar 1" disabled={!variant || quantity >= max} onClick={() => setQuantity((q) => q + 1)}>
+                  <Button variant="secondary" aria-label="Sumar 1" disabled={!variant || (limited && quantity >= max)} onClick={() => setQuantity((q) => q + 1)}>
                     +
                   </Button>
-                  {variant && <span className="text-sm text-slate-500 dark:text-slate-400">de {max} disponibles</span>}
+                  {variant && <span className="text-sm text-slate-500 dark:text-slate-400">de {formatStock(max)} disponibles</span>}
                 </div>
               </div>
+
+              {!limited && shortBy > 0 && (
+                <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                  <Icon name="warning" className="mt-0.5 h-4 w-4" strokeWidth={2} />
+                  <span>
+                    Stock insuficiente: faltan {shortBy} u. La venta se registra igual y el stock de {variant.label} quedará en{' '}
+                    <strong className="tabular-nums">{formatStock(max - quantity)}</strong>. Corrígelo luego con una entrada o un ajuste.
+                  </span>
+                </p>
+              )}
 
               {error && <Alert>{error}</Alert>}
 
@@ -189,7 +215,7 @@ export default function QuickSalePage() {
                 <p className="text-sm text-slate-600 dark:text-slate-400">
                   Total: <span className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{formatUSD((quantity || 0) * product.price)}</span>
                 </p>
-                <Button type="submit" size="lg" icon="check" loading={saving} disabled={!variant || max <= 0}>
+                <Button type="submit" size="lg" icon="check" loading={saving} disabled={!variant || (limited && max <= 0)}>
                   Registrar venta
                 </Button>
               </div>

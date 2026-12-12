@@ -99,6 +99,17 @@ describe('ProductFormPage', () => {
     expect(body.variants).toEqual([{ _id: 'v1', sku: 'CUA-100-AZ', color: 'Azul', size: '', model: '' }]);
   });
 
+  it('no deja quitar una variante con stock negativo (faltante)', async () => {
+    renderForm('/admin/productos/p1', {
+      'GET /api/products/p1': () =>
+        jsonResponse({ product: { ...PRODUCT, variants: [PRODUCT.variants[0], { ...PRODUCT.variants[1], stock: -2 }] } }),
+    });
+    await screen.findByDisplayValue('Cuaderno');
+    const quitar = screen.getByRole('button', { name: 'Quitar variante 2' });
+    expect(quitar).toBeDisabled();
+    expect(quitar).toHaveAttribute('title', expect.stringContaining('distinto de 0'));
+  });
+
   it('muestra el error del backend (SKU repetido) y se queda en el formulario', async () => {
     renderForm('/admin/productos/nuevo', {
       'POST /api/products': () => jsonResponse({ error: { code: 'SKU_TAKEN', message: 'Ya existe un producto con ese SKU.' } }, 409),
