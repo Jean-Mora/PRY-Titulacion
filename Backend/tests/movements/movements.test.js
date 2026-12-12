@@ -1,6 +1,11 @@
 /**
  * Inventario: POST /api/movements, GET /api/movements, kárdex y alertas.
+ * Inventario en modo ESTRICTO (regla original de la arquitectura): la venta se
+ * rechaza si no hay stock. El modo por defecto (vender sin stock) se prueba en
+ * negative-stock.test.js.
  */
+process.env.ALLOW_NEGATIVE_STOCK = 'false';
+
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { Category, Product, Movement } = require('../../src/models');
@@ -209,6 +214,14 @@ describe('eventos de stock', () => {
     const low = jest.spyOn(stockSocket, 'emitStockLow');
     await move({ type: 'salida', quantity: 10, ...ids() });
     expect(low).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/movements/settings', () => {
+  test('informa al frontend que el stock negativo NO está permitido', async () => {
+    const res = await request(app).get('/api/movements/settings').set('Authorization', seller);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ allowNegativeStock: false });
   });
 });
 

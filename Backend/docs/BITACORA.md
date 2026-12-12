@@ -467,3 +467,37 @@ Puerto 3999, MongoDB temporal, un cliente de socket como panel y otro como catá
   ajuste); el catálogo, ninguna. Ambos recibieron los 18 `stock:updated`.
 - Kárdex: 18 movimientos; el último `stockAfter` (4) coincide con el stock. Alertas: la variante
   aparece con stock 4 y mínimo 5.
+
+---
+
+## Cambio: se permite vender sin stock (stock negativo)
+
+- **Fecha:** 11 de diciembre de 2026 · **Rama:** `feat/stock-negativo`
+- **Decisión del autor:** "por el momento" la venta no debe bloquearse aunque el stock registrado
+  no alcance. Esto **se aparta de la Arquitectura §5** ("el stock nunca queda negativo"), así que se
+  hizo como un interruptor y no borrando la regla.
+
+| Archivo | Cambio |
+|---|---|
+| `config/env.js` | Nueva variable **`ALLOW_NEGATIVE_STOCK`** (`true` por defecto). Con `false` vuelve exactamente el comportamiento anterior (409 `INSUFFICIENT_STOCK`). |
+| `movements.service.js` | Con `true`, la salida hace el `$inc` sin la condición `stock >= cantidad`. Sigue siendo **una sola operación atómica**: ventas simultáneas no se pisan y cada una guarda su `stockAfter` correcto. `settings()` informa el modo. |
+| `movements.routes.js` | `GET /api/movements/settings` → `{ allowNegativeStock }` (admin y vendedor), para que el frontend sepa si debe bloquear en pantalla. |
+| `products.model.js`, `movements.model.js` | El stock de la variante y `stockAfter` ya no tienen mínimo 0 (siguen siendo enteros). Sin esto, editar un producto con stock negativo fallaría. |
+| `products.service.js` | "Tener stock" ahora es **distinto de 0**: no se puede quitar una variante en negativo ni eliminar un producto con alguna variante ≠ 0 (aunque sumen 0, p. ej. +2 y −2). |
+
+**Sin cambios:** el ajuste por conteo sigue exigiendo un conteo ≥ 0 (lo contado nunca es negativo) y
+es la forma de corregir un stock negativo. Las alertas incluyen las variantes negativas (las de
+menor stock primero) y `stock:low` avisa igual al cruzar el mínimo.
+
+**Pruebas — 14 archivos, 195 pruebas, todas pasan.** `movements.test.js` y `sockets/stock.test.js`
+fijan `ALLOW_NEGATIVE_STOCK=false`, así la regla estricta sigue probada. `negative-stock.test.js`
+(nuevo) prueba el modo por defecto: venta que deja −2, 6 ventas simultáneas sin pisarse, reposición y
+ajuste desde negativo, alertas, variante negativa que no se puede quitar, producto con variantes
+compensadas que no se puede eliminar, y edición de un producto en negativo.
+
+**Verificado con el servidor real** (sin definir la variable): `settings` → `allowNegativeStock: true`;
+vender 3 con stock 0 → 201 y stock −3; la alerta muestra −3.
+
+**Pendiente en el frontend:** la venta rápida todavía bloquea en pantalla (deshabilita las variantes
+sin stock y limita la cantidad al stock). Para que el cambio se note en la interfaz, el frontend debe
+leer `GET /api/movements/settings` y quitar ese bloqueo cuando `allowNegativeStock` sea `true`.

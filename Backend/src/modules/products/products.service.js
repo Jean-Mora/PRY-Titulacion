@@ -79,11 +79,12 @@ function mergeVariants(current, incoming) {
     };
   });
 
-  const removedWithStock = current.filter((v) => !kept.has(String(v._id)) && v.stock > 0);
+  // "Con stock" = distinto de 0: una variante en negativo también tiene que cuadrarse antes.
+  const removedWithStock = current.filter((v) => !kept.has(String(v._id)) && v.stock !== 0);
   if (removedWithStock.length > 0) {
     const names = removedWithStock.map((v) => `${v.sku} (${v.stock} u.)`).join(', ');
     throw AppError.conflict(
-      `No se puede quitar una variante con stock: ${names}. Primero registra un ajuste a 0.`,
+      `No se puede quitar una variante con stock distinto de 0: ${names}. Primero registra un ajuste a 0.`,
       'VARIANT_HAS_STOCK',
     );
   }
@@ -154,8 +155,9 @@ async function remove(id) {
       'PRODUCT_HAS_MOVEMENTS',
     );
   }
-  if (product.stock > 0) {
-    throw AppError.conflict('No se puede eliminar un producto con stock. Desactívalo o registra un ajuste a 0.', 'PRODUCT_HAS_STOCK');
+  // Por variante: +2 y −2 suman 0 pero no es un producto "vacío".
+  if (product.variants.some((v) => v.stock !== 0)) {
+    throw AppError.conflict('No se puede eliminar un producto con stock distinto de 0. Desactívalo o registra un ajuste a 0.', 'PRODUCT_HAS_STOCK');
   }
   await product.deleteOne();
   await deleteImageByUrl(product.imageUrl);

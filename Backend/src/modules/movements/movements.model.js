@@ -36,7 +36,12 @@ const movementSchema = new Schema(
       required: true,
       validate: { validator: Number.isInteger, message: 'La cantidad debe ser un número entero' },
     },
-    stockAfter: { type: Number, required: true, min: [0, 'El stock no puede quedar negativo'] },
+    // Negativo solo si ALLOW_NEGATIVE_STOCK=true y se vendió más de lo registrado.
+    stockAfter: {
+      type: Number,
+      required: true,
+      validate: { validator: Number.isInteger, message: 'El stock resultante debe ser un número entero' },
+    },
     // Documento que originó el movimiento (p. ej. quotationId o n.º de factura de compra).
     reference: { type: String, trim: true, default: '' },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },

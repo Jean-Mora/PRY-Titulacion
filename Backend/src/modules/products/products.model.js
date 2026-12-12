@@ -23,10 +23,11 @@ const variantSchema = new Schema(
     color: { type: String, trim: true, default: '' },
     size: { type: String, trim: true, default: '' },
     model: { type: String, trim: true, default: '' },
+    // Puede quedar negativo si ALLOW_NEGATIVE_STOCK=true (venta sin stock registrado).
+    // Solo lo cambia movements.service; la API de productos no acepta stock.
     stock: {
       type: Number,
       default: 0,
-      min: [0, 'El stock no puede ser negativo'],
       validate: { validator: Number.isInteger, message: 'El stock debe ser un número entero' },
     },
   },
