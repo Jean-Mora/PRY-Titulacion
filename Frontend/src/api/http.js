@@ -7,6 +7,9 @@
  */
 
 const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+
+/** URL base de la API ('' = mismo dominio). La usa api/socket.js para conectar Socket.io al mismo servidor. */
+export const API_BASE_URL = BASE_URL;
 const TOKEN_KEY = 'jf_token';
 
 let unauthorizedHandler = null;
@@ -19,6 +22,22 @@ export class ApiError extends Error {
     this.status = status;
     this.data = data;
   }
+}
+
+const tokenListeners = new Set();
+
+/**
+ * Avisa cuando cambia el token (login, logout o 401). Lo usa api/socket.js
+ * para reconectarse con la sesión nueva sin que AuthContext tenga que
+ * importar Socket.io (así el catálogo no lo descarga si no lo necesita).
+ */
+export function onTokenChange(listener) {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
+}
+
+function notifyToken() {
+  for (const listener of tokenListeners) listener();
 }
 
 export function getToken() {
@@ -35,6 +54,7 @@ export function setToken(token) {
   } catch {
     /* almacenamiento no disponible (modo privado): la sesión dura lo que la pestaña */
   }
+  notifyToken();
 }
 
 export function clearToken() {
@@ -43,6 +63,7 @@ export function clearToken() {
   } catch {
     /* sin almacenamiento, nada que borrar */
   }
+  notifyToken();
 }
 
 /**

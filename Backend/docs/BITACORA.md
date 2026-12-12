@@ -7,7 +7,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 |---|---|---|
 | 1–2 | 1. Arquitectura y autenticación | ✅ Código y pruebas completos · ⏳ despliegue de prueba en EC2 pendiente (guía lista) |
 | 3–4 | 2. Productos e importación | ✅ Backend completo: CRUD, imagen (S3 / local en desarrollo) e importación CSV · ⏳ crear el bucket de S3 en AWS |
-| 5–6 | 3. Inventario | Pendiente |
+| 5–6 | 3. Inventario | ✅ Backend completo: movimientos, kárdex, alertas de stock mínimo y Socket.io |
 | 7–8 | 4. Catálogo público | Pendiente |
 | 9 | 5. Cotizaciones | Pendiente |
 | 10 | 6. Reportes y validación | Pendiente |
@@ -395,3 +395,75 @@ protection rules* de `main`, marcar como obligatorios los checks **Backend (Jest
 - **Verificación:** el archivo exacto que descarga el botón se importó en el servidor real (vista
   previa: 3 productos válidos, el esferográfico con 2 variantes, sin errores). Falta confirmarlo
   abriéndolo en Excel.
+
+---
+
+## Incremento 3 — Inventario (semanas 5–6) · backend
+
+- **Fecha:** 11 de diciembre de 2026 · **Rama:** `inc-3/inventory`
+- **Entregable del plan:** movements, `sockets/stock.js`, kárdex, alertas de stock mínimo.
+- El frontend de este incremento lo hace otra sesión en la misma rama; el contrato de la API se
+  acordó antes de empezar (tabla del README).
+
+### 1. Módulo `movements`
+
+| Archivo | Qué hace |
+|---|---|
+| `movements.schema.js` | Entrada/salida con `quantity` (entero ≥ 1); ajuste con `countedStock` (lo que se contó, ≥ 0); `reference` opcional. **El motivo no se envía**: se deduce del tipo (entrada → compra, salida → venta, ajuste → conteo). Filtros del listado: `from`, `to` (fechas en hora de Ecuador; `to` incluye todo el día), `type`, `productId`. |
+| `movements.service.js` | `applyMovement` (núcleo, lo reutilizarán las cotizaciones con motivo "cotizacion"), `register` (API), `list`, `kardex`, `lowStock`. |
+| `movements.controller.js` / `movements.routes.js` | `POST /api/movements` (admin todo; vendedor solo salida) y `GET /api/movements` (admin). |
+| `products.routes.js` | `GET /api/products/alerts` y `GET /api/products/:id/kardex` (admin y vendedor). |
+| `movements.model.js` | Índices nuevos: `createdAt` y `type + createdAt` para el listado. |
+| `products.model.js` | `variantLabel()` para consultas `.lean()` ("Azul · A4" / "Única"). |
+
+### 2. Reglas de negocio (Arquitectura §5)
+
+- **Stock nunca negativo, aun con ventas simultáneas.** La salida es una sola operación atómica de
+  MongoDB: `$inc` negativo con la condición `stock >= cantidad` en el mismo filtro. Si no alcanza,
+  no cambia nada y responde **409 `INSUFFICIENT_STOCK`** con el stock disponible.
+- **Ajuste por conteo:** se fija el stock contado y se guarda la **diferencia con signo** (−3, +2).
+  Si el conteo coincide con el stock, responde 400 `COUNT_UNCHANGED` y no registra nada.
+- **Cada movimiento guarda `stockAfter`**, leído del mismo resultado de la operación atómica.
+- **Sin transacciones, pero consistente:** el movimiento se valida antes de tocar el stock; si la
+  inserción fallara igual (p. ej. se cae la conexión), se revierte el stock con la operación
+  inversa. Así funciona en Atlas y también con un MongoDB local sin réplica (que no admite
+  transacciones).
+
+### 3. Kárdex y alertas
+
+- **Kárdex** (`GET /api/products/:id/kardex`): orden cronológico, filtro por variante, 50 por
+  página, con el resumen del producto (stock total y de cada variante). Cada fila trae producto,
+  variante (con su etiqueta) y usuario.
+- **Alertas** (`GET /api/products/alerts`): variantes de productos activos con `stockMin > 0` y
+  `stock <= stockMin`, las de menor stock primero. Es la carga inicial del panel; después llegan en
+  vivo por `stock:low`.
+
+### 4. Tiempo real (`sockets/stock.js`)
+
+- Después de cada movimiento: **`stock:updated`** a todos `{ productId, variantId, stock, productStock }`.
+- **`stock:low`** solo a la sala `staff`, y solo cuando la variante **cruza** hacia su mínimo (de
+  6 a 5 con mínimo 5), no en cada venta posterior; vuelve a avisar si se repone y cruza otra vez.
+- **Corrección:** el token ahora se verifica en el handshake (`io.use`). Antes se verificaba
+  después de conectar, así que un aviso emitido justo al conectar podía perderse y el cliente no
+  sabía cuándo ya estaba en la sala. Un token inválido o de un usuario desactivado conecta como
+  visitante (sin `stock:low`).
+
+### 5. Pruebas — total: 13 archivos, 184 pruebas, todas pasan (3 corridas seguidas)
+
+| Archivo | Qué cubre |
+|---|---|
+| `tests/movements/movements.test.js` | Entrada, salida, stock insuficiente sin efectos, vender todo; **12 ventas simultáneas con 10 en stock → exactamente 10 pasan y cada una ve un stock distinto**; ventas simultáneas de cantidades distintas; ajuste con signo y conteo igual; permisos del vendedor; 9 casos de validación; 404; reversión si falla al guardar; producto con movimientos no se elimina; eventos `stock:updated` y `stock:low` (cruce, no repite, vuelve a avisar, sin mínimo no avisa); listado con filtros de fecha en hora de Ecuador y paginación; kárdex (orden, variante, el stock de cada fila cuadra con la suma); alertas. |
+| `tests/sockets/stock.test.js` | Con un cliente real de Socket.io: el panel recibe `stock:updated` y `stock:low`; el catálogo solo `stock:updated`; token falso o usuario desactivado = visitante; una venta rechazada no emite nada. |
+
+Dependencia de desarrollo nueva: `socket.io-client` (solo para las pruebas).
+
+### 6. Verificación con el servidor real
+
+Puerto 3999, MongoDB temporal, un cliente de socket como panel y otro como catálogo:
+- Entrada de 15 → **20 ventas en paralelo: 15 aceptadas y 5 rechazadas con 409**, stock 0, nunca
+  negativo.
+- Ajuste a 8 y venta de 4 → stock 4, por debajo del mínimo 5.
+- El panel recibió `stock:low` dos veces (al cruzar en las ventas y al volver a cruzar tras el
+  ajuste); el catálogo, ninguna. Ambos recibieron los 18 `stock:updated`.
+- Kárdex: 18 movimientos; el último `stockAfter` (4) coincide con el stock. Alertas: la variante
+  aparece con stock 4 y mínimo 5.

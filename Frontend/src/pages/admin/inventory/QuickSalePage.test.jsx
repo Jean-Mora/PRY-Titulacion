@@ -1,0 +1,106 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router';
+import QuickSalePage from './QuickSalePage.jsx';
+import { setToken } from '../../../api/http.js';
+import { serverEmit } from '../../../test/fakeSocket.js';
+import { jsonResponse, mockFetch, renderWithProviders } from '../../../test/utils.jsx';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const BIC = {
+  _id: 'p1', sku: 'ESF-BIC', name: 'Esferográfico BIC', price: 0.3, stock: 7, imageUrl: '',
+  variants: [
+    { _id: 'v1', sku: 'ESF-BIC-AZ', label: 'Azul', stock: 5 },
+    { _id: 'v2', sku: 'ESF-BIC-RO', label: 'Rojo', stock: 2 },
+  ],
+};
+
+function renderPage(routes = {}) {
+  setToken('t');
+  const fetch = mockFetch({
+    'GET /api/auth/me': () => jsonResponse({ user: { name: 'Luis', role: 'vendedor' } }),
+    'GET /api/products': () => jsonResponse({ items: [BIC], page: 1, pages: 1, total: 1 }),
+    ...routes,
+  });
+  renderWithProviders(
+    <Routes>
+      <Route path="/admin/venta" element={<QuickSalePage />} />
+    </Routes>,
+    { route: '/admin/venta' },
+  );
+  return fetch;
+}
+
+async function pick(user, text = 'bic') {
+  await user.type(await screen.findByRole('combobox', { name: 'Buscar producto' }), text);
+  await user.click(await screen.findByRole('option', { name: /Esferográfico BIC/ }));
+}
+
+describe('QuickSalePage', () => {
+  it('busca solo productos activos y registra una salida con la variante y cantidad elegidas', async () => {
+    const fetch = renderPage({
+      'POST /api/movements': (_u, init) =>
+        jsonResponse(
+          {
+            movement: { _id: 'm1', type: 'salida', quantity: 3, createdAt: '2026-12-11T15:00:00Z' },
+            product: { _id: 'p1', name: 'Esferográfico BIC', stock: 4 },
+            variant: { _id: 'v1', label: 'Azul', stock: 2 },
+          },
+          201,
+        ),
+    });
+    const user = userEvent.setup();
+    await pick(user);
+
+    const search = fetch.mock.calls.find(([u]) => String(u).includes('/api/products?'))[0];
+    expect(String(search)).toContain('active=true');
+
+    await user.click(screen.getByRole('radio', { name: /Azul/ }));
+    await user.click(screen.getByRole('button', { name: 'Sumar 1' }));
+    await user.click(screen.getByRole('button', { name: 'Sumar 1' }));
+    expect(screen.getByText('$0,90')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Registrar venta' }));
+
+    expect(await screen.findByText(/Venta registrada: 3 × Esferográfico BIC \(Azul\). Quedan 2/)).toBeInTheDocument();
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(post[1].body)).toEqual({ type: 'salida', productId: 'p1', variantId: 'v1', quantity: 3 });
+    expect(screen.getByText('Total del turno')).toBeInTheDocument();
+  });
+
+  it('con el SKU exacto de una variante (lector de código) la deja elegida', async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await pick(user, 'esf-bic-ro');
+    expect(screen.getByRole('radio', { name: /Rojo/ })).toBeChecked();
+  });
+
+  it('no deja vender más de lo que hay y muestra el error del servidor', async () => {
+    renderPage({
+      'POST /api/movements': () => jsonResponse({ error: { code: 'INSUFFICIENT_STOCK', message: 'Solo hay 1 unidad de ESF-BIC-RO.' } }, 409),
+    });
+    const user = userEvent.setup();
+    await pick(user);
+    await user.click(screen.getByRole('radio', { name: /Rojo/ }));
+    expect(screen.getByRole('button', { name: 'Sumar 1' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Sumar 1' }));
+    expect(screen.getByRole('button', { name: 'Sumar 1' })).toBeDisabled(); // 2 de 2
+
+    await user.click(screen.getByRole('button', { name: 'Registrar venta' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Solo hay 1 unidad');
+  });
+
+  it('actualiza el stock en vivo cuando otro usuario vende (stock:updated)', async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await pick(user);
+    expect(screen.getByRole('radio', { name: /Rojo/ }).closest('label')).toHaveTextContent('2 u.');
+
+    act(() => serverEmit('stock:updated', { productId: 'p1', variantId: 'v2', stock: 0, productStock: 5 }));
+    const rojo = screen.getByRole('radio', { name: /Rojo/ });
+    expect(rojo).toBeDisabled();
+    expect(rojo.closest('label')).toHaveTextContent('Agotado');
+  });
+});

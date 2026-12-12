@@ -3,6 +3,7 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { menuForRole } from '../../routes/adminRoutes.js';
 import { ROLE_LABELS } from '../../utils/roles.js';
 import Icon from '../../components/Icon.jsx';
+import StockAlerts from './components/StockAlerts.jsx';
 
 const DESCRIPTIONS = {
   venta: 'Registra ventas de mostrador.',
@@ -16,9 +17,8 @@ const DESCRIPTIONS = {
 };
 
 /**
- * Panel de inicio (/admin). En el incremento 1 muestra el saludo y los
- * accesos rápidos según el rol; las alertas de stock mínimo en vivo
- * (evento stock:low) y el resumen del día se agregan en el incremento 3.
+ * Panel de inicio (/admin): saludo, alertas de stock mínimo en vivo
+ * (evento stock:low, incremento 3) y accesos rápidos según el rol.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -34,20 +34,7 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      <section
-        aria-labelledby="alerts-title"
-        className="mt-6 flex items-start gap-3 rounded-xl border border-dashed border-slate-300 bg-white p-5 dark:border-slate-700 dark:bg-slate-900"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">
-          <Icon name="bell" className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 id="alerts-title" className="font-semibold text-slate-900 dark:text-slate-100">Alertas de stock mínimo</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Aquí aparecerán en vivo los productos que lleguen a su stock mínimo (incremento 3, inventario en tiempo real).
-          </p>
-        </div>
-      </section>
+      <StockAlerts />
 
       <h2 className="mt-8 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Accesos rápidos</h2>
       <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

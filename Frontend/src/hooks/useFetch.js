@@ -28,5 +28,9 @@ export function useFetch(fetcher, deps = []) {
   }, [...deps, version]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  return { ...state, reload };
+  // Cambia los datos en pantalla sin volver a pedirlos (p. ej. stock en vivo).
+  const setData = useCallback((updater) => {
+    setState((s) => ({ ...s, data: typeof updater === 'function' ? updater(s.data) : updater }));
+  }, []);
+  return { ...state, reload, setData };
 }
