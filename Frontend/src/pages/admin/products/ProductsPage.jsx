@@ -6,6 +6,7 @@ import { useAuth } from '../../../hooks/useAuth.js';
 import { useDebounce } from '../../../hooks/useDebounce.js';
 import { useFetch } from '../../../hooks/useFetch.js';
 import { applyStockUpdate, useStockLive } from '../../../hooks/useStockLive.js';
+import { alertStatus, useStockAlerts } from '../../../hooks/useStockAlerts.js';
 import { formatUSD } from '../../../utils/format.js';
 import { formatStock } from '../../../utils/movements.js';
 import { ROLES } from '../../../utils/roles.js';
@@ -19,12 +20,28 @@ import Modal from '../../../components/Modal.jsx';
 import Pagination from '../../../components/Pagination.jsx';
 import Select from '../../../components/Select.jsx';
 import Spinner from '../../../components/Spinner.jsx';
+import StockLevel, { stockStatus } from '../../../components/StockLevel.jsx';
+import StockFilterCards from './components/StockFilterCards.jsx';
 
 const PAGE_SIZE = 20;
 const STATUS_OPTIONS = [
   { value: 'true', label: 'Activos' },
   { value: 'false', label: 'Inactivos' },
 ];
+
+const STATUS_TEXT = { bajo: 'Stock bajo', agotado: 'Agotado', faltante: 'Faltante' };
+const STATUS_TONE = { bajo: 'text-amber-800 dark:text-amber-300', agotado: 'text-red-600 dark:text-red-400', faltante: 'text-red-600 dark:text-red-400' };
+
+/** Stock con barra de nivel y, si no está normal, el estado en palabras (el color no es la única señal). */
+function StockCell({ stock, stockMin }) {
+  const status = stockStatus(stock, stockMin);
+  return (
+    <div className="min-w-40">
+      <StockLevel stock={stock} stockMin={stockMin} />
+      {status !== 'ok' && <p className={`mt-0.5 text-right text-xs font-semibold ${STATUS_TONE[status]}`}>{STATUS_TEXT[status]}</p>}
+    </div>
+  );
+}
 
 /** Etiqueta de stock: Faltante (negativo), Agotado, Stock bajo (≤ mínimo) o la cantidad. */
 export function StockBadge({ stock, stockMin }) {
@@ -37,8 +54,13 @@ export function StockBadge({ stock, stockMin }) {
 /**
  * /admin/productos — listado interno con stock y costo.
  * Admin: crea, edita y elimina. Vendedor: solo consulta.
- * Los filtros viven en la URL (?q=&categoria=&estado=&pagina=) para poder
- * volver atrás o compartir el enlace.
+ * Los filtros viven en la URL (?q=&categoria=&estado=&pagina=&stock=) para
+ * poder volver atrás o compartir el enlace.
+ *
+ * Tarjetas de resumen (patrón "stock overview"): Productos / Stock bajo /
+ * Agotados / Faltantes. Las tres últimas cuentan VARIANTES en o bajo su
+ * mínimo (GET /api/products/alerts, en vivo) y, al tocarlas, la tabla
+ * muestra solo esas variantes.
  */
 export default function ProductsPage() {
   const { user } = useAuth();
@@ -47,6 +69,7 @@ export default function ProductsPage() {
   const page = Number(params.get('pagina')) || 1;
   const categoryId = params.get('categoria') ?? '';
   const active = params.get('estado') ?? '';
+  const stockFilter = params.get('stock') ?? 'todos';
 
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDebounce(search.trim(), 300);
@@ -87,6 +110,19 @@ export default function ProductsPage() {
     onUpdate: (u) => setData((d) => (d ? { ...d, items: d.items.map((p) => applyStockUpdate(p, u)) } : d)),
   });
 
+  const alerts = useStockAlerts();
+  const countOf = (st) => (alerts.loaded ? alerts.items.filter((a) => alertStatus(a.stock) === st).length : null);
+  const cards = [
+    { id: 'todos', label: 'Productos', hint: 'en esta lista', count: data?.total ?? null },
+    { id: 'bajo', label: 'Stock bajo', hint: 'variantes en o bajo el mínimo', count: countOf('bajo') },
+    { id: 'agotado', label: 'Agotados', hint: 'variantes en 0', count: countOf('agotado') },
+    { id: 'faltante', label: 'Faltantes', hint: 'vendidas sin stock', count: countOf('faltante') },
+  ];
+  const term = (params.get('q') ?? '').toLowerCase();
+  const filteredAlerts = alerts.items.filter(
+    (a) => alertStatus(a.stock) === stockFilter && (!term || a.name.toLowerCase().includes(term) || a.sku.toLowerCase().includes(term)),
+  );
+
   const categoryOptions = (categories ?? []).map((c) => ({ value: c._id, label: c.name }));
   const hasFilters = Boolean(params.get('q') || categoryId || active);
 
@@ -121,7 +157,11 @@ export default function ProductsPage() {
 
       {notice && <Alert tone={location.state?.noticeTone ?? 'success'} className="mt-4">{notice}</Alert>}
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_200px_160px]">
+      <div className="mt-6">
+        <StockFilterCards cards={cards} value={stockFilter} onChange={(id) => updateParams({ stock: id === 'todos' ? '' : id, pagina: 1 })} />
+      </div>
+
+      <div className={`mt-4 grid gap-3 ${stockFilter === 'todos' ? 'sm:grid-cols-[1fr_200px_160px]' : 'sm:grid-cols-[minmax(0,420px)]'}`}>
         <Input
           label="Buscar"
           type="search"
@@ -129,6 +169,8 @@ export default function ProductsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {stockFilter === 'todos' && (
+        <>
         <Select
           label="Categoría"
           placeholder="Todas"
@@ -143,10 +185,14 @@ export default function ProductsPage() {
           value={active}
           onChange={(e) => updateParams({ estado: e.target.value, pagina: 1 })}
         />
+        </>
+        )}
       </div>
 
       <div className="mt-4">
-        {loading && !data ? (
+        {stockFilter !== 'todos' ? (
+          <AlertVariantsTable items={filteredAlerts} loaded={alerts.loaded} error={alerts.error} reload={alerts.reload} filter={stockFilter} />
+        ) : loading && !data ? (
           <Spinner label="Cargando productos…" />
         ) : error ? (
           <Alert>
@@ -162,14 +208,14 @@ export default function ProductsPage() {
         ) : (
           <>
             <div className={`overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200 transition-opacity duration-150 dark:bg-slate-900 dark:ring-slate-800 ${loading ? 'opacity-60' : ''}`} aria-busy={loading || undefined}>
-              <table className="w-full min-w-[560px] text-left text-sm">
+              <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                   <tr>
                     <th scope="col" className="px-4 py-3">Producto</th>
                     <th scope="col" className="hidden px-4 py-3 md:table-cell">Categoría</th>
                     <th scope="col" className="px-4 py-3 text-right">Precio</th>
                     <th scope="col" className="hidden px-4 py-3 text-right lg:table-cell">Costo</th>
-                    <th scope="col" className="px-4 py-3 text-right">Stock</th>
+                    <th scope="col" className="px-4 py-3">Stock</th>
                     <th scope="col" className="px-4 py-3">Estado</th>
                     <th scope="col" className="px-4 py-3"><span className="sr-only">Acciones</span></th>
                   </tr>
@@ -205,7 +251,7 @@ export default function ProductsPage() {
                       <td className="hidden px-4 py-3 text-slate-600 md:table-cell dark:text-slate-400">{p.category?.name ?? '—'}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-slate-900 dark:text-slate-100">{formatUSD(p.price)}</td>
                       <td className="hidden px-4 py-3 text-right tabular-nums text-slate-500 lg:table-cell dark:text-slate-400">{formatUSD(p.cost)}</td>
-                      <td className="px-4 py-3 text-right"><StockBadge stock={p.stock} stockMin={p.stockMin} /></td>
+                      <td className="px-4 py-3"><StockCell stock={p.stock} stockMin={p.stockMin} /></td>
                       <td className="px-4 py-3">{p.active ? <Badge tone="success">Activo</Badge> : <Badge>Inactivo</Badge>}</td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
@@ -258,6 +304,68 @@ export default function ProductsPage() {
         />
       )}
     </div>
+  );
+}
+
+const EMPTY_TEXT = {
+  bajo: 'Ninguna variante está en su stock mínimo.',
+  agotado: 'Ninguna variante está agotada.',
+  faltante: 'No hay faltantes: nada se vendió sin stock.',
+};
+
+/** Variantes del filtro de stock (de /api/products/alerts, en vivo). */
+function AlertVariantsTable({ items, loaded, error, reload, filter }) {
+  if (error) {
+    return (
+      <Alert>
+        {error.message}{' '}
+        <button type="button" className="font-semibold underline underline-offset-2" onClick={reload}>Reintentar</button>
+      </Alert>
+    );
+  }
+  if (!loaded) return <Spinner label="Cargando stock…" />;
+  if (items.length === 0) return <EmptyState icon="check" title="Todo en orden" description={EMPTY_TEXT[filter]} />;
+  return (
+    <>
+      <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+            <tr>
+              <th scope="col" className="px-4 py-3">Producto · variante</th>
+              <th scope="col" className="px-4 py-3">Nivel de stock</th>
+              <th scope="col" className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            {items.map((a) => (
+              <tr key={a.variantId} className="transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <td className="px-4 py-3">
+                  <p className="font-medium text-slate-900 dark:text-slate-100">
+                    {a.name}
+                    {a.label && a.label !== 'Única' ? <span className="text-slate-500 dark:text-slate-400"> · {a.label}</span> : null}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{a.sku}</p>
+                </td>
+                <td className="px-4 py-3"><StockCell stock={a.stock} stockMin={a.stockMin} /></td>
+                <td className="px-4 py-3 text-right">
+                  <Link
+                    to={`/admin/kardex/${a.productId}`}
+                    aria-label={`Kárdex de ${a.name}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  >
+                    <Icon name="book" className="h-4 w-4" />
+                    Kárdex
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+        {items.length} variante{items.length === 1 ? '' : 's'}. Solo cuentan las que tienen stock mínimo definido.
+      </p>
+    </>
   );
 }
 

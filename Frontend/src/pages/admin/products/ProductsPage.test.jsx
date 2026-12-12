@@ -42,7 +42,8 @@ describe('ProductsPage', () => {
     renderAs('admin');
     const lapiz = (await screen.findByText('Lápiz HB')).closest('tr');
     expect(within(lapiz).getByText(/0,30/)).toBeInTheDocument();
-    expect(within(lapiz).getByText('2 · bajo')).toBeInTheDocument();
+    expect(within(lapiz).getByText('Stock bajo')).toBeInTheDocument();
+    expect(within(lapiz).getByRole('img', { name: '2 unidades, stock bajo, mínimo 5' })).toBeInTheDocument();
     expect(within(lapiz).getByText('Oferta')).toBeInTheDocument();
     const temperas = screen.getByText('Témperas').closest('tr');
     expect(within(temperas).getByText('Agotado')).toBeInTheDocument();
@@ -84,5 +85,48 @@ describe('ProductsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Eliminar Témperas' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar' }));
     expect(await screen.findByText('Producto “Témperas” eliminado.')).toBeInTheDocument();
+  });
+
+  describe('tarjetas de stock', () => {
+    const ALERTS = [
+      { productId: 'p1', variantId: 'v1', sku: 'LAP-1', name: 'Lápiz HB', label: 'Única', stock: 2, stockMin: 5 },
+      { productId: 'p3', variantId: 'v9', sku: 'ESF-RO', name: 'Esfero', label: 'Rojo', stock: -2, stockMin: 5 },
+      { productId: 'p4', variantId: 'v8', sku: 'BOR-1', name: 'Borrador', label: 'Única', stock: 0, stockMin: 10 },
+    ];
+    const withAlerts = { 'GET /api/products/alerts': () => jsonResponse({ items: ALERTS }) };
+
+    it('cuentan productos, stock bajo, agotados y faltantes', async () => {
+      renderAs('vendedor', withAlerts);
+      const group = await screen.findByRole('group', { name: 'Filtrar por estado del stock' });
+      await screen.findByText('Lápiz HB');
+      const card = (name) => within(group).getByRole('button', { name: new RegExp(name) });
+      expect(card('Productos')).toHaveTextContent('2');
+      await vi.waitFor(() => expect(card('Stock bajo')).toHaveTextContent('1'));
+      expect(card('Agotados')).toHaveTextContent('1');
+      expect(card('Faltantes')).toHaveTextContent('1');
+      expect(card('Productos')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('al tocar una tarjeta muestra solo esas variantes, con su nivel y enlace al kárdex', async () => {
+      renderAs('admin', withAlerts);
+      const user = userEvent.setup();
+      await screen.findByText('Lápiz HB');
+      await user.click(screen.getByRole('button', { name: /Faltantes/ }));
+
+      expect(screen.getByRole('button', { name: /Faltantes/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(await screen.findByText('Esfero')).toBeInTheDocument();
+      expect(screen.queryByText('Lápiz HB')).not.toBeInTheDocument();
+      expect(screen.getByRole('img', { name: '−2 unidades, faltante, mínimo 5' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Kárdex de Esfero' })).toHaveAttribute('href', '/admin/kardex/p3');
+      expect(screen.queryByLabelText('Categoría')).not.toBeInTheDocument();
+    });
+
+    it('sin variantes en ese estado muestra que todo está en orden', async () => {
+      renderAs('admin', { 'GET /api/products/alerts': () => jsonResponse({ items: [] }) });
+      const user = userEvent.setup();
+      await screen.findByText('Lápiz HB');
+      await user.click(screen.getByRole('button', { name: /Agotados/ }));
+      expect(await screen.findByText('Ninguna variante está agotada.')).toBeInTheDocument();
+    });
   });
 });

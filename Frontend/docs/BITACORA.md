@@ -526,3 +526,54 @@ baja a 6 (8 azul − 2 rojo).
   `stock !== 0` (antes `> 0`) y su ayuda dice "Tiene stock distinto de 0: registra un ajuste a 0
   antes de quitarla", para que no aparezca habilitado y luego falle.
 
+---
+
+## Incremento 3 — mejoras de diseño: vista de stock y más vendidos
+
+- **Fecha:** 11 de diciembre de 2026
+- **Rama:** `feat/inventario-stock-vista` (desde `main`)
+- **Origen:** referencias de la industria (shadcn/ui, Odoo, Cleverence, Shopify, Microsoft
+  Dynamics 365, Fresha) dibujadas primero en el lienzo *Plantillas de inventario Jean-Fabri* y
+  aprobadas antes de programarlas. La justificación de cada decisión está en el documento
+  *Justificación del diseño del inventario · Jean-Fabri*.
+
+### Qué se agregó
+
+| Archivo | Qué hace |
+|---|---|
+| `hooks/useStockAlerts.js` (nuevo) | Lista en vivo de variantes en o bajo su mínimo (`/api/products/alerts` + `stock:low` + `stock:updated`) y `alertStatus()` (bajo / agotado / faltante). Antes vivía dentro de `StockAlerts.jsx`; ahora la comparten el panel y Productos. |
+| `components/StockLevel.jsx` (nuevo) | Número de stock + **barra de nivel** frente al mínimo (llena al doble del mínimo; verde, ámbar o rojo) + `stockStatus()`. Texto accesible con el estado ("2 unidades, stock bajo, mínimo 5"): el color nunca es la única señal. |
+| `products/components/StockFilterCards.jsx` (nuevo) | Tarjetas **Productos / Stock bajo / Agotados / Faltantes** con su número; son botones con `aria-pressed`. |
+| `products/ProductsPage.jsx` | Tarjetas arriba de los filtros. Tocar una pone `?stock=bajo|agotado|faltante` en la URL y la tabla muestra **solo esas variantes** (con nivel y enlace al kárdex), filtrables con el buscador; categoría y estado se ocultan porque no aplican. La columna Stock de la tabla normal ahora muestra la barra de nivel y el estado en palabras. |
+| `hooks/useFrequentProducts.js` (nuevo) | **Más vendidos en este equipo**: guarda en `localStorage` (`jf_mas_vendidos`) id, nombre, SKU, precio y unidades vendidas; máximo 30, ordenados por unidades. |
+| `inventory/QuickSalePage.jsx` | Debajo del buscador, hasta **6 botones de más vendidos**; un toque trae el producto actualizado (`GET /api/products/:id`) y lo deja listo para vender. Cada venta suma al ranking. Sin ventas, explica para qué sirve. |
+| `admin/components/StockAlerts.jsx` | Usa `useStockAlerts` (mismo comportamiento). |
+
+### Decisiones y límites
+
+- Las tarjetas de Stock bajo, Agotados y Faltantes cuentan **variantes con stock mínimo definido**,
+  porque es lo que el backend ya entrega en vivo. Una variante en 0 sin mínimo no se cuenta.
+- Los más vendidos son **por computadora** y se pierden al borrar los datos del navegador. El
+  ranking compartido de la tienda llegará con el reporte de más vendidos (incremento 6) o con un
+  endpoint propio si el propietario lo pide antes.
+- En el lienzo los botones de más vendidos muestran el stock; en el código muestran precio y
+  unidades vendidas, porque el stock guardado podría estar viejo. Al abrir el producto se ve el stock real.
+- El botón "Escanear código" con la cámara del celular no se implementó: el lector de mostrador ya
+  funciona con el buscador.
+
+### Pruebas — 13 archivos, 73 pruebas, todas pasan
+
+- `ProductsPage.test.jsx` (+3): conteo de las tarjetas; al tocar Faltantes solo se ven esas
+  variantes con su barra ("−2 unidades, faltante, mínimo 5") y enlace al kárdex; tarjeta sin
+  variantes → "Ninguna variante está agotada.". Se actualizó la prueba de la columna Stock.
+- `QuickSalePage.test.jsx` (+2): sin ventas muestra la explicación; después de vender, el producto
+  aparece en más vendidos, se guarda en `localStorage` y se abre de un toque; la lista guardada se
+  ordena por unidades.
+
+### Verificación contra el backend real
+
+Como vendedor: venta de 3 esferos azules → aparece "Esferográfico BIC · 3 vendidos" y al tocarlo se
+abre listo para vender. En Productos: tarjetas 2 productos, 2 stock bajo, 1 agotado, 0 faltantes;
+"Stock bajo" muestra Azul (5) y Rojo (3) con barras ámbar y queda `?stock=bajo` en la URL. En
+celular (375 px) las tarjetas pasan a dos columnas y la tabla se desplaza dentro de su recuadro.
+

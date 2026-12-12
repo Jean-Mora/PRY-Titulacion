@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { createMovement } from '../../../api/movements.js';
+import { getProduct } from '../../../api/products.js';
+import { useFrequentProducts } from '../../../hooks/useFrequentProducts.js';
 import { applyStockUpdate, useStockLive } from '../../../hooks/useStockLive.js';
 import { useInventorySettings } from '../../../hooks/useInventorySettings.js';
 import { formatStock } from '../../../utils/movements.js';
@@ -28,6 +30,8 @@ export default function QuickSalePage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [sales, setSales] = useState([]); // ventas de esta sesión de mostrador
+  const [opening, setOpening] = useState(''); // id del más vendido que se está abriendo
+  const { top, record } = useFrequentProducts(6);
 
   const { connected } = useStockLive({
     onUpdate: (u) => setProduct((p) => applyStockUpdate(p, u)),
@@ -71,6 +75,7 @@ export default function QuickSalePage() {
     setError('');
     try {
       const res = await createMovement({ type: 'salida', productId: product._id, variantId: variant._id, quantity });
+      record(product, quantity);
       setSales((list) => [
         {
           id: res.movement._id,
@@ -93,6 +98,19 @@ export default function QuickSalePage() {
 
   const lastSale = sales[0];
 
+  // Un toque en un "más vendido": se trae el producto actualizado (variantes y stock).
+  const openFrequent = async (id) => {
+    setOpening(id);
+    setError('');
+    try {
+      select(await getProduct(id));
+    } catch (err) {
+      setError(err.status === 404 ? 'Ese producto ya no existe.' : err.message);
+    } finally {
+      setOpening('');
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl animate-fade-in">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -114,7 +132,39 @@ export default function QuickSalePage() {
           )}
 
           {!product ? (
-            <ProductPicker onSelect={select} autoFocus />
+            <div className="space-y-5">
+              <ProductPicker onSelect={select} autoFocus />
+              {error && <Alert>{error}</Alert>}
+              <section aria-labelledby="top-title">
+                <h2 id="top-title" className="mb-2 font-sans text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  Más vendidos en este equipo
+                </h2>
+                {top.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                    Aquí aparecerán los productos que más vendas, para elegirlos de un toque.
+                  </p>
+                ) : (
+                  <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {top.map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          onClick={() => openFrequent(p.id)}
+                          disabled={Boolean(opening)}
+                          aria-busy={opening === p.id || undefined}
+                          className="flex h-full min-h-14 w-full flex-col items-start justify-center rounded-lg px-3 py-2 text-left ring-1 ring-slate-300 transition-colors duration-150 hover:bg-brand-50 hover:ring-brand-500 disabled:opacity-60 dark:ring-slate-700 dark:hover:bg-brand-950"
+                        >
+                          <span className="line-clamp-2 text-sm font-semibold text-slate-900 dark:text-slate-100">{p.name}</span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {formatUSD(p.price)} · {p.units} vendido{p.units === 1 ? '' : 's'}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
           ) : (
             <form noValidate onSubmit={submit} className="space-y-5">
               <div className="flex items-start gap-4">
