@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import QuickSalePage from './QuickSalePage.jsx';
@@ -155,5 +155,50 @@ describe('QuickSalePage', () => {
     await pick(user);
     expect(screen.getByRole('radio', { name: /Azul/ })).toBeDisabled();
     expect(screen.getByRole('radio', { name: /Rojo/ })).toBeChecked(); // la única con stock
+  });
+
+  describe('más vendidos en este equipo', () => {
+    it('sin ventas muestra cómo funciona; después de vender, el producto aparece y se abre de un toque', async () => {
+      renderPage({
+        'POST /api/movements': () =>
+          jsonResponse(
+            {
+              movement: { _id: 'm1', type: 'salida', quantity: 2, createdAt: '2026-12-11T15:00:00Z' },
+              product: { _id: 'p1', name: 'Esferográfico BIC', stock: 5 },
+              variant: { _id: 'v1', label: 'Azul', stock: 3 },
+            },
+            201,
+          ),
+        'GET /api/products/p1': () => jsonResponse({ product: BIC }),
+      });
+      const user = userEvent.setup();
+      expect(await screen.findByText(/Aquí aparecerán los productos que más vendas/)).toBeInTheDocument();
+
+      await pick(user);
+      await user.click(screen.getByRole('radio', { name: /Azul/ }));
+      await user.click(screen.getByRole('button', { name: 'Sumar 1' }));
+      await user.click(screen.getByRole('button', { name: 'Registrar venta' }));
+
+      const top = await screen.findByRole('button', { name: /Esferográfico BIC.*2 vendidos/ });
+      expect(JSON.parse(localStorage.getItem('jf_mas_vendidos')).p1).toMatchObject({ name: 'Esferográfico BIC', units: 2 });
+
+      await user.click(top);
+      expect(await screen.findByRole('radio', { name: /Azul/ })).toBeInTheDocument();
+    });
+
+    it('lee la lista guardada y ordena por unidades vendidas', async () => {
+      localStorage.setItem(
+        'jf_mas_vendidos',
+        JSON.stringify({
+          a: { id: 'a', name: 'Lápiz HB', sku: 'LAP', price: 0.25, units: 3, lastAt: 1 },
+          b: { id: 'b', name: 'Cuaderno', sku: 'CUA', price: 1.5, units: 9, lastAt: 1 },
+        }),
+      );
+      renderPage();
+      const section = (await screen.findByRole('heading', { name: 'Más vendidos en este equipo' })).closest('section');
+      const names = within(section).getAllByRole('button').map((b) => b.textContent);
+      expect(names[0]).toContain('Cuaderno');
+      expect(names[1]).toContain('Lápiz HB');
+    });
   });
 });

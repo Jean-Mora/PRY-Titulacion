@@ -1,43 +1,17 @@
-import { useState } from 'react';
 import { Link } from 'react-router';
-import { listStockAlerts } from '../../../api/movements.js';
-import { useFetch } from '../../../hooks/useFetch.js';
-import { useStockLive } from '../../../hooks/useStockLive.js';
+import { useStockAlerts } from '../../../hooks/useStockAlerts.js';
 import Alert from '../../../components/Alert.jsx';
 import Icon from '../../../components/Icon.jsx';
 import Spinner from '../../../components/Spinner.jsx';
 import LiveIndicator from '../inventory/components/LiveIndicator.jsx';
 
-const byStock = (a, b) => a.stock - b.stock || a.name.localeCompare(b.name);
-
 /**
  * Alertas de stock mínimo del panel (Arquitectura §5, evento stock:low).
- *
- * - Al abrir: GET /api/products/alerts (variantes con stock ≤ mínimo).
- * - stock:low: agrega (o actualiza) la variante y la resalta como nueva.
- * - stock:updated: si una variante de la lista se repone sobre el mínimo,
- *   sale de la lista; si sigue abajo, se actualiza su número.
+ * La lista en vivo viene de useStockAlerts (también la usa la vista de stock).
  */
 export default function StockAlerts() {
-  const { data, error, loading, reload, setData } = useFetch((signal) => listStockAlerts({ signal }), []);
-  const [fresh, setFresh] = useState(() => new Set());
-
-  const { connected } = useStockLive({
-    onLow: (alert) => {
-      setData((items) => [...(items ?? []).filter((a) => String(a.variantId) !== String(alert.variantId)), alert].sort(byStock));
-      setFresh((s) => new Set(s).add(String(alert.variantId)));
-    },
-    onUpdate: ({ variantId, stock }) => {
-      setData((items) =>
-        items
-          ?.map((a) => (String(a.variantId) === String(variantId) ? { ...a, stock } : a))
-          .filter((a) => a.stock <= a.stockMin)
-          .sort(byStock),
-      );
-    },
-  });
-
-  const items = data ?? [];
+  const { items, loaded, error, loading, reload, connected, fresh } = useStockAlerts();
+  const data = loaded ? items : null;
 
   return (
     <section aria-labelledby="alerts-title" className="mt-6 rounded-xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">

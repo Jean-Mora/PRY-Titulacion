@@ -73,8 +73,9 @@ Frontend/
     ├── api/http.js          Único cliente HTTP: URL base, JWT, manejo de 401
     ├── api/                 auth.js, categories.js, products.js, movements.js, socket.js (conexión única)
     ├── context/             AuthContext (sesión), ThemeContext (claro/oscuro/sistema)
-    ├── hooks/               useAuth, useTheme, useFetch, useDebounce, useStockLive
-    ├── components/          Icon (SVG), Button, Input, Select, Textarea, Modal, Badge, Alert,
+    ├── hooks/               useAuth, useTheme, useFetch, useDebounce, useStockLive, useStockAlerts,
+    │                        useInventorySettings, useFrequentProducts
+    ├── components/          Icon (SVG), Button, Input, Select, Textarea, Modal, Badge, Alert, StockLevel,
     │                        Pagination, Spinner, EmptyState, ThemeToggle
     ├── layouts/             PublicLayout, AdminLayout
     ├── routes/              ProtectedRoute, adminRoutes (secciones, roles, menú)
