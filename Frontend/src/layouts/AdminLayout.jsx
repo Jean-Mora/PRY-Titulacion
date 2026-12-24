@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { prefetchAdminPage } from '../routes/adminPages.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { menuForRole } from '../routes/adminRoutes.js';
 import { ROLE_LABELS } from '../utils/roles.js';
 import Button from '../components/Button.jsx';
 import Icon from '../components/Icon.jsx';
+import Spinner from '../components/Spinner.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { BrandMark } from './PublicLayout.jsx';
 
@@ -51,6 +53,9 @@ export default function AdminLayout() {
           key={item.path}
           to={item.path ? `/admin/${item.path}` : '/admin'}
           end={item.end}
+          onMouseEnter={() => prefetchAdminPage(item.path)}
+          onFocus={() => prefetchAdminPage(item.path)}
+          onTouchStart={() => prefetchAdminPage(item.path)}
           className={({ isActive }) =>
             `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150 ${
               isActive
@@ -141,7 +146,10 @@ export default function AdminLayout() {
         </header>
 
         <main id="contenido" className="flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          {/* Mientras baja el código de una sección, el menú y la cabecera siguen visibles. */}
+          <Suspense fallback={<Spinner label="Cargando…" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

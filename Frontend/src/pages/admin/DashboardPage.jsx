@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useAuth } from '../../hooks/useAuth.js';
 import { menuForRole } from '../../routes/adminRoutes.js';
+import { prefetchAdminPage } from '../../routes/adminPages.js';
 import { ROLE_LABELS } from '../../utils/roles.js';
 import Icon from '../../components/Icon.jsx';
 import StockAlerts from './components/StockAlerts.jsx';
@@ -12,7 +13,7 @@ const DESCRIPTIONS = {
   'productos/importar': 'Carga masiva desde un archivo CSV.',
   categorias: 'Agrupa los productos del catálogo.',
   inventario: 'Entradas, salidas y ajustes de stock.',
-  reportes: 'Más vendidos, sin movimiento y stock mínimo.',
+  reportes: 'Más vendidos, stock mínimo, sin movimiento y cotizaciones.',
   usuarios: 'Cuentas de administradores y vendedores.',
 };
 
@@ -42,6 +43,9 @@ export default function DashboardPage() {
           <li key={s.path}>
             <Link
               to={`/admin/${s.path}`}
+              onMouseEnter={() => prefetchAdminPage(s.path)}
+              onFocus={() => prefetchAdminPage(s.path)}
+              onTouchStart={() => prefetchAdminPage(s.path)}
               className="group flex h-full items-start gap-3.5 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-400 dark:bg-slate-900 dark:ring-slate-800 dark:hover:ring-brand-600"
             >
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 transition-colors duration-150 group-hover:bg-brand-700 group-hover:text-white dark:bg-brand-950 dark:text-brand-300">

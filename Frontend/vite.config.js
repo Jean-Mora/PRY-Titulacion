@@ -9,6 +9,18 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // React y el router cambian poco: en su propio archivo, el navegador
+          // (y CloudFront) los conserva entre despliegues y solo se descarga
+          // de nuevo el código de la aplicación (incremento 6).
+          codeSplitting: {
+            groups: [{ name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler|cookie|set-cookie-parser)[\\/]/, priority: 10 }],
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       // En desarrollo el frontend llama a /api y /socket.io con rutas relativas,
