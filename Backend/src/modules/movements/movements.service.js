@@ -145,8 +145,7 @@ function notify(product, variantId, before, after) {
 
 /**
  * Registra un movimiento y cambia el stock.
- * Lo usa la API (register) y, en el incremento 5, quotations.service con
- * reason "cotizacion" y reference = quotationId.
+ * Lo usa la API (register). Las cotizaciones usan applySale.
  *
  * @param {{ type, reason?, productId, variantId, quantity?, countedStock?, reference?, userId }} input
  */
@@ -190,6 +189,52 @@ async function applyMovement(input) {
     product: { _id: updated._id, sku: updated.sku, name: updated.name, stock: productStock(updated), stockMin: updated.stockMin },
     variant: { _id: finalVariant._id, sku: finalVariant.sku, label: variantLabel(finalVariant), stock: finalVariant.stock },
   };
+}
+
+/**
+ * Venta de varios ítems: se descuentan todos o ninguno. La usa
+ * quotations.service al pasar una cotización a "vendida".
+ *
+ *  1) Valida todos los movimientos sin tocar nada.
+ *  2) Descuenta ítem por ítem (cada uno atómico). Si uno falla, devuelve lo
+ *     que ya descontó.
+ *  3) Guarda los movimientos juntos. Si falla, los borra y devuelve el stock.
+ *  4) Avisa por socket solo cuando todo quedó guardado.
+ *
+ * @param {{ items: { productId, variantId, quantity }[], reason, reference, userId }} sale
+ */
+async function applySale({ items, reason, reference, userId }) {
+  const lines = [];
+  for (const { productId, variantId, quantity } of items) {
+    const { product, variant } = await loadProductAndVariant(productId, variantId);
+    const draft = new Movement({ type: 'salida', reason, productId, variantId, quantity, stockAfter: 0, reference, userId });
+    await draft.validate();
+    lines.push({ productId, variantId, quantity, product, variant, draft });
+  }
+
+  const done = [];
+  try {
+    for (const line of lines) {
+      const change = await changeStock({ ...line, type: 'salida' });
+      done.push({ ...line, ...change });
+      line.draft.stockAfter = change.after;
+    }
+    await Movement.insertMany(lines.map((l) => l.draft));
+  } catch (err) {
+    await undoSale(done, lines);
+    throw err;
+  }
+
+  for (const d of done) notify(d.updated, d.variantId, d.before, d.after);
+}
+
+async function undoSale(done, lines) {
+  try {
+    await Movement.deleteMany({ _id: { $in: lines.map((l) => l.draft._id) } });
+  } catch (err) {
+    logger.error(`No se pudieron borrar los movimientos de una venta fallida (${lines[0]?.draft.reference}). Revisar a mano.`, err);
+  }
+  for (const d of done) await revertStock(d.productId, d.variantId, d.delta);
 }
 
 /** Movimiento pedido desde la API: el vendedor solo puede registrar ventas. */
@@ -301,4 +346,4 @@ function settings() {
   return { allowNegativeStock: env.ALLOW_NEGATIVE_STOCK };
 }
 
-module.exports = { applyMovement, register, list, kardex, lowStock, settings, DEFAULT_REASON };
+module.exports = { applyMovement, applySale, register, list, kardex, lowStock, settings, DEFAULT_REASON };

@@ -130,6 +130,11 @@ Listados paginados: `{ items, page, limit, total, pages }` (`?page=1&limit=20`, 
 | `GET /api/movements/settings` | Admin, vendedor | `{ allowNegativeStock }`: si el frontend debe bloquear ventas sin stock |
 | `GET /api/catalog` | Público | `{ items, page, limit, total, pages, category }`. Filtros: `q`, `category` (slug), `minPrice`, `maxPrice`, `tag` (nuevo, oferta), `available`; `sort`: relevancia, precio-asc, precio-desc, nombre, recientes |
 | `GET /api/catalog/:slug` | Público | `{ product }` con sus variantes; 404 si no existe o está inactivo |
+| `GET /api/quotations` | Admin, vendedor | Listado paginado, más reciente primero (`status`, `q`, `from`, `to`). `q` busca por código, nombre o teléfono |
+| `GET /api/quotations/:id` | Admin, vendedor | `{ quotation }` con historial y stock actual de cada ítem |
+| `POST /api/quotations` | Admin, vendedor | `201 { quotation }`. Body: `{ customer: { name, phone }, items: [{ productId, variantId, quantity }] }`; el precio lo pone el servidor |
+| `PATCH /api/quotations/:id` | Admin, vendedor | `{ customer?, items? }`, solo en recibida o confirmada. 409 `QUOTATION_LOCKED`, `QUOTATION_CHANGED` |
+| `PATCH /api/quotations/:id/status` | Admin, vendedor | `{ status }`. "vendida" descuenta inventario. 409 `INVALID_TRANSITION`, `ITEM_UNAVAILABLE`, `INSUFFICIENT_STOCK` |
 
 Autenticación: cabecera `Authorization: Bearer <token>`. El token dura 8 horas.
 

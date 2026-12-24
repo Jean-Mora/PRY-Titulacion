@@ -9,7 +9,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | 3–4 | 2. Productos e importación | ✅ Backend completo: CRUD, imagen (S3 / local en desarrollo) e importación CSV · ⏳ crear el bucket de S3 en AWS |
 | 5–6 | 3. Inventario | ✅ Backend completo: movimientos, kárdex, alertas de stock mínimo y Socket.io |
 | 7–8 | 4. Catálogo público | ✅ Backend completo: búsqueda, filtros, detalle por slug e índices |
-| 9 | 5. Cotizaciones | Pendiente |
+| 9 | 5. Cotizaciones | ✅ Backend completo: crear, editar, estados y conversión en venta |
 | 10 | 6. Reportes y validación | Pendiente |
 | 11 | 7. Go-Live | Pendiente |
 
@@ -560,3 +560,62 @@ ve −3 y el visitante 0. `?q=lapiz&minPrice=` encuentra "Lápiz HB" sin token.
 
 `GET /api/categories` es público y su `productCount` cuenta también los productos inactivos: no
 coincide con el total del catálogo, por lo que el frontend no debe mostrarlo a los clientes.
+
+---
+
+## Incremento 5 — Cotizaciones (semana 9) · backend
+
+- **Fecha:** 23 de diciembre de 2026 · **Rama:** `inc-5/quotations`
+- **Entregable del plan:** `quotations`, estados, conversión a venta.
+- El frontend lo hace otra sesión en la misma rama, con el contrato acordado antes de empezar.
+
+### 1. Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `quotations.schema.js` | Cliente (teléfono de 7 a 15 dígitos, guardado como lo escriban) e ítems (hasta 100). No acepta precio ni estado al crear. |
+| `quotations.service.js` | Crear, editar, listar, estados y venta. |
+| `quotations.counter.js` | Código correlativo `COT-000001`, atómico: nunca se repite, aunque puede haber saltos. |
+| `quotations.controller.js`, `quotations.routes.js` | Endpoints para admin y vendedor. Sin DELETE: lo que no va se cancela. |
+| `quotations.model.js` | Los ítems guardan también `sku` y `label` de la variante. Índice por `createdAt`. |
+| `movements.service.js` | `applySale`: venta de varios ítems, todos o ninguno. |
+| `utils/dateParam.js` | Filtro de fechas en hora de Ecuador, compartido con movimientos. |
+
+### 2. Reglas
+
+- **Precio acordado:** nombre y precio se copian al agregar el ítem. Al editar, lo que ya estaba
+  conserva su precio y lo nuevo toma el actual.
+- **Estados:** recibida → confirmada → vendida; cancelada desde recibida o confirmada. Las dos últimas
+  son finales y no se editan. El historial guarda quién hizo cada cambio.
+- **Vender descuenta todos los ítems o ninguno.** Si uno falla, se devuelve lo descontado, no queda
+  ningún movimiento y la cotización sigue confirmada. Los avisos por socket salen solo al terminar bien.
+- **Dos clics a la vez venden una sola vez:** primero se reserva el estado con una operación atómica.
+- **Editar no pisa cambios ajenos:** si otra persona la modificó mientras tanto, 409 `QUOTATION_CHANGED`.
+- **Stock insuficiente:** depende de `ALLOW_NEGATIVE_STOCK`. Con el valor actual (`true`) se vende igual
+  y el stock queda negativo, por lo que la regla 4 de la arquitectura ("si un ítem no tiene stock, la
+  cotización no cambia de estado") **solo se aplica con `false`**.
+
+### 3. Diferencias con la arquitectura
+
+- La referencia del movimiento es el **código** (`COT-000001`), no el `quotationId`: es igual de único y
+  en el kárdex se puede leer.
+- El **enlace de WhatsApp** (§4 lo asigna a este módulo) lo arma el frontend, que ya tiene
+  `utils/whatsapp.js`. Así el mensaje se escribe en un solo lugar.
+
+### 4. Límite conocido
+
+La venta no usa transacciones de MongoDB, para funcionar también en una base local sin réplica. Los
+errores se deshacen, pero si el servidor se apagara justo a mitad de una venta podría quedar la
+cotización como vendida con parte del stock sin descontar. Se detecta comparando la cotización con sus
+movimientos en el kárdex y se corrige con un ajuste.
+
+### 5. Pruebas — 17 archivos, 276 pruebas, todas pasan
+
+45 nuevas: creación y validación, códigos simultáneos, edición con precio acordado, choque de ediciones,
+transiciones, venta completa, venta con un ítem sin stock, falla al guardar movimientos, cuatro clics a la
+vez, dos cotizaciones por las mismas unidades, producto eliminado, búsqueda y modo con stock negativo.
+
+### 6. Verificado con el servidor real (`ALLOW_NEGATIVE_STOCK=false`)
+
+Cotización de 3 cuadernos y 5 lápices con 2 en stock: la venta se rechazó y no se descontó nada; al
+editarla a 2 lápices y enviar 3 ventas a la vez respondió 200, 409 y 409, con 2 movimientos en total.
