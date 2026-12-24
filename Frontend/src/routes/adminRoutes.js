@@ -14,7 +14,9 @@ const { ADMIN, VENDEDOR } = ROLES;
 export const ADMIN_SECTIONS = [
   { path: '', label: 'Panel', icon: 'home', roles: [ADMIN, VENDEDOR], increment: 1, end: true },
   { path: 'venta', label: 'Venta rápida', icon: 'receipt', roles: [ADMIN, VENDEDOR], increment: 3 },
-  { path: 'cotizaciones', label: 'Cotizaciones', icon: 'chat', roles: [ADMIN, VENDEDOR], increment: 5 },
+  { path: 'cotizaciones', label: 'Cotizaciones', icon: 'chat', roles: [ADMIN, VENDEDOR], increment: 5, end: true },
+  { path: 'cotizaciones/nueva', label: 'Nueva cotización', icon: 'chat', roles: [ADMIN, VENDEDOR], increment: 5, inMenu: false },
+  { path: 'cotizaciones/:id', label: 'Cotización', icon: 'chat', roles: [ADMIN, VENDEDOR], increment: 5, inMenu: false },
   { path: 'productos', label: 'Productos', icon: 'box', roles: [ADMIN, VENDEDOR], increment: 2, end: true },
   { path: 'productos/nuevo', label: 'Nuevo producto', icon: 'box', roles: [ADMIN], increment: 2, inMenu: false },
   { path: 'productos/:id', label: 'Editar producto', icon: 'box', roles: [ADMIN], increment: 2, inMenu: false },

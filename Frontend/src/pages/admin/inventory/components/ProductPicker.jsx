@@ -48,8 +48,9 @@ export default function ProductPicker({ onSelect, label = 'Buscar producto', aut
     const typed = text.trim().toUpperCase();
     const variant = product.variants?.find((v) => v.sku === typed);
     onSelect(product, variant?._id);
+    // Solo se vacía el cuadro: si se vuelve a escribir lo mismo enseguida, los
+    // resultados ya están (la búsqueda con espera no cambia y no se repite).
     setText('');
-    setState({ items: [], loading: false, error: '' });
   };
 
   const onKeyDown = (e) => {
@@ -68,7 +69,7 @@ export default function ProductPicker({ onSelect, label = 'Buscar producto', aut
   };
 
   const listId = `${id}-list`;
-  const open = Boolean(q) && (state.items.length > 0 || (!state.loading && !state.error));
+  const open = Boolean(text.trim()) && Boolean(q) && (state.items.length > 0 || (!state.loading && !state.error));
 
   return (
     <div className="relative">
