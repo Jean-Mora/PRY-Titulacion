@@ -10,7 +10,7 @@
  *    incremento 3), nunca editando el producto.
  *
  * Índices: categoryId; texto en name; variants.sku. Además sku y slug únicos
- * (slug lo usa GET /api/catalog/:slug).
+ * (slug lo usa GET /api/catalog/:slug) y los del catálogo público.
  */
 const { Schema, model } = require('mongoose');
 const { slugify } = require('../../utils/slugify');
@@ -69,6 +69,9 @@ const productSchema = new Schema(
 productSchema.index({ categoryId: 1 });
 productSchema.index({ name: 'text' }, { default_language: 'spanish' });
 productSchema.index({ 'variants.sku': 1 });
+// Catálogo público (siempre filtra por active): por categoría y precio, y solo por precio.
+productSchema.index({ active: 1, categoryId: 1, price: 1 });
+productSchema.index({ active: 1, price: 1 });
 
 /** Categoría poblada bajo demanda: .populate('category', 'name slug'). categoryId sigue siendo el id. */
 productSchema.virtual('category', {

@@ -8,7 +8,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | 1–2 | 1. Arquitectura y autenticación | ✅ Completado (pendiente integración con el backend real) |
 | 3–4 | 2. Productos e importación | ✅ Completado: CRUD, modo oscuro, interfaz, importación CSV e imagen (probado contra el backend real) |
 | 5–6 | 3. Inventario | ✅ Frontend completo: venta rápida, movimientos, kárdex, stock en vivo y alertas (probado contra el backend real) |
-| 7–8 | 4. Catálogo público | Pendiente |
+| 7–8 | 4. Catálogo público | ✅ Frontend completo: cuadrícula, búsqueda, filtros en la URL, detalle con WhatsApp y stock en vivo (probado contra el backend real) |
 | 9 | 5. Cotizaciones | Pendiente |
 | 10 | 6. Reportes y validación | Pendiente |
 | 11 | 7. Go-Live | Pendiente |
@@ -576,4 +576,55 @@ Como vendedor: venta de 3 esferos azules → aparece "Esferográfico BIC · 3 ve
 abre listo para vender. En Productos: tarjetas 2 productos, 2 stock bajo, 1 agotado, 0 faltantes;
 "Stock bajo" muestra Azul (5) y Rojo (3) con barras ámbar y queda `?stock=bajo` en la URL. En
 celular (375 px) las tarjetas pasan a dos columnas y la tabla se desplaza dentro de su recuadro.
+
+---
+
+## Incremento 4 — Catálogo público (semanas 7–8)
+
+- **Fecha:** 23 de diciembre de 2026
+- **Rama:** `inc-4/catalog` (la creó la sesión del backend desde `main`; cada sesión toca solo su carpeta)
+- **Entregable del plan:** `pages/catalog`, `PublicLayout`, filtros y búsqueda, stock en vivo.
+  Solo frontend; el backend lo hizo la otra sesión con este contrato:
+
+| Endpoint / evento | Uso en el frontend |
+|---|---|
+| `GET /api/catalog?q&category&minPrice&maxPrice&tag&available&sort&page&limit` | Cuadrícula. `sort`: relevancia · precio-asc · precio-desc · nombre · recientes. Devuelve `{ items, page, limit, total, pages, category }`; cada item: `_id, slug, sku, name, price, imageUrl, category, tags (nuevo/oferta), stock, available, lastUnits, variantsCount`. Nunca trae costo ni stock mínimo. |
+| `GET /api/catalog/:slug` | Detalle con `description` y `variants: [{ _id, sku, label, stock, available, lastUnits }]`. 404 si no existe o está inactivo. |
+| `stock:updated { productId, variantId, stock, productStock, lastUnits, productLastUnits }` | Visitantes: valores ya recortados a 0. El cliente igual recorta (un admin con sesión recibe los reales). |
+
+### Qué se agregó
+
+| Archivo | Qué hace |
+|---|---|
+| `api/catalog.js` | `listCatalog(params)`, `getCatalogProduct(slug)`. |
+| `utils/whatsapp.js` | `whatsappLink(text, número)` (wa.me con el texto codificado; sin número sirve para compartir), `productInquiryText` (producto, variante, SKU, precio y enlace) y `productShareText`. El número sale de `VITE_WHATSAPP_NUMBER`. |
+| `pages/catalog/CatalogPage.jsx` | `/` y `/categoria/:slug`. Portada (solo sin búsqueda ni filtros), título según contexto ("Resultados para “x”", nombre y descripción de la categoría), total, orden, **chips de filtros activos** con "Quitar todo", filtros en barra lateral (escritorio) o desplegable (celular), **esqueleto** mientras carga, vacío con "Preguntar por WhatsApp", 404 de categoría, paginación de 24. **Filtros en la URL** (`?q=&min=&max=&etiqueta=&disponibles=1&orden=&pagina=`), así el enlace se comparte. |
+| `pages/catalog/ProductDetailPage.jsx` | `/producto/:slug`. Ruta de migas, imagen, etiquetas, precio, disponibilidad (`role="status"`), **selector de variante** (elige la primera con stock), **"Consultar por WhatsApp"** con el mensaje ya escrito, **Compartir** (menú del sistema o WhatsApp), aviso si está agotado, descripción y 404. |
+| `components/ProductCard.jsx`, `ProductGrid.jsx` | Tarjeta con imagen `loading="lazy"`, etiquetas **Nuevo / Oferta / Últimas unidades**, categoría, precio, disponibilidad con ícono y texto, "N opciones". Toda la tarjeta lleva al detalle (un solo enlace accesible). Cuadrícula **2 columnas en celular, 3 en tablet, 4 en escritorio**. |
+| `components/Filters.jsx` | Categoría (botones con `aria-pressed`), precio mín./máx. (se aplica al salir del campo o con Enter; si se invierten, se ordenan), etiquetas Nuevo/Oferta, "Solo con stock disponible". |
+| `components/SearchBar.jsx` | Buscador del encabezado: espera **300 ms** y deja `?q=` en la URL; desde el detalle lleva al catálogo; sigue a la URL si cambia por atrás o "Quitar todo". |
+| `components/availability.js` | `availability()` (disponible / últimas unidades / agotado) y `applyCatalogStock()` para el stock en vivo (recorta negativos a 0). |
+| `layouts/PublicLayout.jsx` | Usa `SearchBar`. |
+| `hooks/useStockLive.js` | **Carga `socket.io-client` aparte** (`import()`), después de pintar: el catálogo no espera al tiempo real. Archivo principal: ≈92 kB gzip; socket: 13 kB aparte. |
+
+### Decisiones
+
+- La portada se muestra solo sin búsqueda ni filtros; al buscar, los resultados suben arriba.
+- En el catálogo público no se muestra el número de productos de cada categoría: `productCount` cuenta también los inactivos.
+- La variante inicial se fija al cargar: si se agota en vivo, la selección no salta sola a otra (la prueba lo encontró).
+- Sin `VITE_WHATSAPP_NUMBER`, el detalle invita a consultar en el local en vez de un botón que no lleva a nadie.
+
+### Pruebas — 15 archivos, 88 pruebas, todas pasan
+
+- `CatalogPage.test.jsx` (7): portada y tarjetas con las 4 etiquetas/estados; búsqueda con espera que queda en la URL y hace **una** petición; filtros de la URL a la API y chip que los quita; categoría desde los filtros cambia la ruta; sin resultados; categoría 404; stock en vivo que agota una tarjeta sin recargar.
+- `ProductDetailPage.test.jsx` (8): ruta, precio, etiquetas y variante inicial; variante agotada; sin número de WhatsApp; stock en vivo sin saltar de variante; 404; mensaje y enlace de WhatsApp; `applyCatalogStock` con negativos y `productLastUnits`.
+
+### Verificación contra el backend real
+
+MongoDB en memoria con 5 productos (uno inactivo): la portada muestra **4** con Nuevo, Oferta, Últimas unidades y Agotado; buscar `lapiz` (sin tilde) encuentra "Lápiz HB"; `/categoria/utiles-escolares?etiqueta=oferta` abre con la descripción y el chip "Oferta"; el detalle arma el mensaje de WhatsApp con variante, SKU, precio y enlace. **En vivo:** con el detalle en "Rojo · Últimas unidades", un vendedor vendió los 3 desde otra pestaña y el detalle cambió solo a "Agotado · Rojo". Celular (375 px): 2 columnas, sin desplazamiento horizontal.
+
+### Pendiente
+
+- "Mi lista de útiles / favoritos" (alcance del plan) no estaba en este incremento.
+- Las imágenes reales de los productos se cargan desde el panel (incremento 2); en la prueba los productos no tenían foto.
 

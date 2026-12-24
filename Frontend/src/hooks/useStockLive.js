@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSocket } from '../api/socket.js';
+
+// socket.io-client (~13 kB gzip) se carga aparte, después de pintar la página:
+// el catálogo público aparece sin esperarlo (meta de primera carga < 3 s).
+let socketModule = null;
+const loadSocket = () => (socketModule ??= import('../api/socket.js'));
 
 /**
  * Stock en vivo (Arquitectura §6).
@@ -25,18 +29,30 @@ export function useStockLive({ onUpdate, onLow } = {}) {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    const socket = getSocket();
+    let socket = null;
+    let cancelled = false;
     const handleUpdate = (payload) => updateRef.current?.(payload);
     const handleLow = (payload) => lowRef.current?.(payload);
     const handleConnect = () => setConnected(true);
     const handleDisconnect = () => setConnected(false);
 
-    setConnected(socket.connected);
-    socket.on('connect', handleConnect);
-    socket.on('disconnect', handleDisconnect);
-    socket.on('stock:updated', handleUpdate);
-    socket.on('stock:low', handleLow);
+    loadSocket()
+      .then(({ getSocket }) => {
+        if (cancelled) return;
+        socket = getSocket();
+        setConnected(socket.connected);
+        socket.on('connect', handleConnect);
+        socket.on('disconnect', handleDisconnect);
+        socket.on('stock:updated', handleUpdate);
+        socket.on('stock:low', handleLow);
+      })
+      .catch(() => {
+        // Sin tiempo real (p. ej. sin red al cargar el archivo): la pantalla sigue funcionando.
+      });
+
     return () => {
+      cancelled = true;
+      if (!socket) return;
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('stock:updated', handleUpdate);

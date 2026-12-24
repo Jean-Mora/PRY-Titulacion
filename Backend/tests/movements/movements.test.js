@@ -186,7 +186,10 @@ describe('eventos de stock', () => {
   test('stock:updated en cada movimiento, con el stock de la variante y el total', async () => {
     const updated = jest.spyOn(stockSocket, 'emitStockUpdated');
     await move({ type: 'entrada', quantity: 2, ...ids(red) });
-    expect(updated).toHaveBeenCalledWith({ productId: String(product._id), variantId: String(red._id), stock: 2, productStock: 12 });
+    const payload = {
+      productId: String(product._id), variantId: String(red._id), stock: 2, productStock: 12, lastUnits: true, productLastUnits: false,
+    };
+    expect(updated).toHaveBeenCalledWith({ staff: payload, visitors: payload });
   });
 
   test('stock:low solo cuando la variante CRUZA hacia su mínimo (no en cada venta)', async () => {

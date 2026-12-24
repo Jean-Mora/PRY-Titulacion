@@ -15,6 +15,7 @@ const usersRoutes = require('./modules/users/users.routes');
 const categoriesRoutes = require('./modules/categories/categories.routes');
 const productsRoutes = require('./modules/products/products.routes');
 const movementsRoutes = require('./modules/movements/movements.routes');
+const catalogRoutes = require('./modules/catalog/catalog.routes');
 const { driver: imageDriver, localDir } = require('./utils/imageStorage');
 
 function createApp(options = {}) {
@@ -41,6 +42,7 @@ function createApp(options = {}) {
   app.use('/api/categories', categoriesRoutes);
   app.use('/api/products', productsRoutes);
   app.use('/api/movements', movementsRoutes);
+  app.use('/api/catalog', catalogRoutes);
 
   // Imágenes guardadas en disco (solo desarrollo, sin S3). En producción van a S3/CloudFront.
   if (imageDriver() === 'local') {

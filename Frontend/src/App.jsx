@@ -2,12 +2,12 @@ import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import PublicLayout from './layouts/PublicLayout.jsx';
 import CatalogPage from './pages/catalog/CatalogPage.jsx';
+import ProductDetailPage from './pages/catalog/ProductDetailPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import ProtectedRoute from './routes/ProtectedRoute.jsx';
 import { ADMIN_SECTIONS } from './routes/adminRoutes.js';
 import { ROLES } from './utils/roles.js';
 import Spinner from './components/Spinner.jsx';
-import EmptyState from './components/EmptyState.jsx';
 
 // División de código por zona: el visitante del catálogo no descarga el panel.
 const LoginPage = lazy(() => import('./pages/auth/LoginPage.jsx'));
@@ -43,10 +43,7 @@ export default function App() {
         <Route element={<PublicLayout />}>
           <Route index element={<CatalogPage />} />
           <Route path="categoria/:slug" element={<CatalogPage />} />
-          <Route
-            path="producto/:slug"
-            element={<EmptyState icon="tag" title="Detalle de producto" description="Disponible en el incremento 4." />}
-          />
+          <Route path="producto/:slug" element={<ProductDetailPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 

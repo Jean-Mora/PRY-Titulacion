@@ -1,5 +1,6 @@
 import { Link, Outlet } from 'react-router';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import SearchBar from '../pages/catalog/components/SearchBar.jsx';
 import Icon from '../components/Icon.jsx';
 
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER;
@@ -16,8 +17,7 @@ export function BrandMark({ className = 'h-9 w-9 text-lg' }) {
 
 /**
  * Estructura del catálogo público: encabezado con buscador y pie con WhatsApp.
- * El buscador queda maquetado; su lógica (debounce + filtros en la URL)
- * llega en el incremento 4.
+ * El buscador (SearchBar) espera 300 ms y deja la búsqueda en la URL.
  */
 export default function PublicLayout() {
   return (
@@ -34,20 +34,7 @@ export default function PublicLayout() {
             </span>
           </Link>
 
-          <form role="search" className="order-last w-full sm:order-none sm:flex-1" onSubmit={(e) => e.preventDefault()}>
-            <label htmlFor="catalog-search" className="sr-only">
-              Buscar productos
-            </label>
-            <div className="relative">
-              <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                id="catalog-search"
-                type="search"
-                placeholder="Buscar cuadernos, esferos, marcas…"
-                className="h-11 w-full rounded-full border border-slate-300 bg-slate-50 pl-10 pr-4 text-sm transition-colors duration-150 placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-500 dark:focus:bg-slate-900 dark:focus:ring-brand-900"
-              />
-            </div>
-          </form>
+          <SearchBar />
 
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
             <ThemeToggle />

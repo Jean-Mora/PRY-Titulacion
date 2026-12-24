@@ -2,7 +2,9 @@
  * Tiempo real del inventario (Socket.io).
  *
  *   stock:updated  → a todos (catálogo público y pantalla de venta)
- *                    { productId, variantId, stock, productStock }
+ *                    { productId, variantId, stock, productStock, lastUnits, productLastUnits }
+ *                    El panel recibe el stock real (puede ser negativo); los
+ *                    visitantes, el público: nunca menor que 0.
  *   stock:low      → solo a la sala "staff" (panel), cuando una variante
  *                    cruza hacia abajo su stock mínimo
  *                    { productId, variantId, sku, name, label, stock, stockMin }
@@ -48,8 +50,10 @@ function initStockSocket(server) {
   return io;
 }
 
-function emitStockUpdated(payload) {
-  io?.emit('stock:updated', payload);
+/** @param {{ staff: object, visitors: object }} payloads El mismo cambio visto por cada público. */
+function emitStockUpdated({ staff, visitors }) {
+  io?.to(STAFF_ROOM).emit('stock:updated', staff);
+  io?.except(STAFF_ROOM).emit('stock:updated', visitors);
 }
 
 function emitStockLow(payload) {

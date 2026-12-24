@@ -8,7 +8,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | 1–2 | 1. Arquitectura y autenticación | ✅ Código y pruebas completos · ⏳ despliegue de prueba en EC2 pendiente (guía lista) |
 | 3–4 | 2. Productos e importación | ✅ Backend completo: CRUD, imagen (S3 / local en desarrollo) e importación CSV · ⏳ crear el bucket de S3 en AWS |
 | 5–6 | 3. Inventario | ✅ Backend completo: movimientos, kárdex, alertas de stock mínimo y Socket.io |
-| 7–8 | 4. Catálogo público | Pendiente |
+| 7–8 | 4. Catálogo público | ✅ Backend completo: búsqueda, filtros, detalle por slug e índices |
 | 9 | 5. Cotizaciones | Pendiente |
 | 10 | 6. Reportes y validación | Pendiente |
 | 11 | 7. Go-Live | Pendiente |
@@ -501,3 +501,62 @@ vender 3 con stock 0 → 201 y stock −3; la alerta muestra −3.
 **Pendiente en el frontend:** la venta rápida todavía bloquea en pantalla (deshabilita las variantes
 sin stock y limita la cantidad al stock). Para que el cambio se note en la interfaz, el frontend debe
 leer `GET /api/movements/settings` y quitar ese bloqueo cuando `allowNegativeStock` sea `true`.
+
+---
+
+## Incremento 4 — Catálogo público (semanas 7–8) · backend
+
+- **Fecha:** 23 de diciembre de 2026 · **Rama:** `inc-4/catalog`
+- **Entregable del plan:** módulo `catalog`, índices de búsqueda.
+- El frontend lo hace otra sesión en la misma rama, con el contrato acordado antes de empezar.
+
+### 1. Módulo `catalog` (público, solo lectura)
+
+| Archivo | Qué hace |
+|---|---|
+| `catalog.schema.js` | Valida los filtros. Un parámetro vacío (`?maxPrice=`) es "sin filtro", no 0. |
+| `catalog.service.js` | `list` y `getBySlug`. Solo productos activos; uno inactivo responde el mismo 404 que uno inexistente. |
+| `catalog.controller.js`, `catalog.routes.js` | `GET /api/catalog` y `GET /api/catalog/:slug`, sin sesión. No tiene modelo propio: lee `products` y `categories`. |
+| `utils/searchRegex.js` | Búsqueda sin tildes ni mayúsculas y por partes de palabra. |
+| `utils/publicStock.js` | Stock visible para el público y "Últimas unidades". |
+
+### 2. Decisiones
+
+- **Nunca se expone costo, stockMin ni datos internos (Arquitectura §5.6).** La respuesta se arma
+  campo por campo: un campo nuevo del modelo no se publica hasta agregarlo a propósito. Una prueba
+  fija la lista exacta de campos.
+- **"Últimas unidades"** (`lastUnits`) se calcula en el servidor (0 < stock ≤ stock mínimo) y se envía
+  como sí/no. No es una etiqueta guardada.
+- **Un faltante se ve como 0.** Como ahora se permite vender sin stock, el público no debe ver "−3".
+  Se recorta por variante, así un faltante en rojo no le resta unidades al azul. `stock:updated` se
+  envía por separado: valores reales al panel, recortados a los visitantes.
+- **La búsqueda no usa el índice de texto** que ya tenía `products.name`: ese índice solo encuentra
+  palabras completas y el buscador consulta mientras se escribe ("cuad" → "Cuaderno"). Se busca con
+  expresiones regulares en nombre, descripción, SKU, variantes y categoría; todas las palabras deben
+  coincidir. Para el tamaño de una papelería alcanza; con decenas de miles de productos convendría
+  Atlas Search. Los símbolos se escapan, así que el texto del cliente nunca actúa como expresión.
+- **Índices nuevos:** `active + categoryId + price` y `active + price`. Cubren los filtros de categoría
+  y precio; una prueba verifica con `explain` que MongoDB los usa. La parte de texto no usa índice.
+- **Orden español** ("Ábaco" va con la A) y desempate por `_id`, para que las páginas no repitan ni
+  salten productos con el mismo nombre o precio.
+
+### 3. Falla encontrada por las pruebas
+
+Toda búsqueda con texto respondía 500: el motor de MongoDB (PCRE2) no admite la notación `\u0300`
+que sí acepta JavaScript. Se usan los caracteres reales.
+
+### 4. Pruebas — 15 archivos, 231 pruebas, todas pasan
+
+`tests/catalog/catalog.test.js` (nuevo): campos públicos exactos, búsqueda, filtros solos y combinados,
+parámetros vacíos e inválidos, orden, paginación, detalle, 404 y uso de índices. Se amplió
+`sockets/stock.test.js` (el visitante ve 0 y el panel el faltante) y `negative-stock.test.js`.
+
+### 5. Verificado con el servidor real
+
+Con 6 lápices y mínimo 5: vender 2 → panel y visitante ven 4 y "últimas unidades"; vender 7 → el panel
+ve −3 y el visitante 0. `?q=lapiz&minPrice=` encuentra "Lápiz HB" sin token.
+
+### 6. A tener en cuenta
+
+`GET /api/categories` es público y su `productCount` cuenta también los productos inactivos: no
+coincide con el total del catálogo, por lo que el frontend no debe mostrarlo a los clientes.

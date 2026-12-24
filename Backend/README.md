@@ -128,6 +128,8 @@ Listados paginados: `{ items, page, limit, total, pages }` (`?page=1&limit=20`, 
 | `GET /api/products/:id/kardex` | Admin, vendedor | `{ product, items, page, total… }` en orden cronológico (`variantId` opcional) |
 | `GET /api/products/alerts` | Admin, vendedor | `{ items }`: variantes en o bajo su stock mínimo |
 | `GET /api/movements/settings` | Admin, vendedor | `{ allowNegativeStock }`: si el frontend debe bloquear ventas sin stock |
+| `GET /api/catalog` | Público | `{ items, page, limit, total, pages, category }`. Filtros: `q`, `category` (slug), `minPrice`, `maxPrice`, `tag` (nuevo, oferta), `available`; `sort`: relevancia, precio-asc, precio-desc, nombre, recientes |
+| `GET /api/catalog/:slug` | Público | `{ product }` con sus variantes; 404 si no existe o está inactivo |
 
 Autenticación: cabecera `Authorization: Bearer <token>`. El token dura 8 horas.
 
@@ -137,7 +139,7 @@ Conexión: `io({ auth: { token } })` para el panel (entra a la sala `staff`); si
 
 | Evento | Quién lo recibe | Contenido |
 |---|---|---|
-| `stock:updated` | Todos, después de cada movimiento | `{ productId, variantId, stock, productStock }` |
+| `stock:updated` | Todos, después de cada movimiento. El panel recibe el stock real; los visitantes, nunca menos de 0 | `{ productId, variantId, stock, productStock, lastUnits, productLastUnits }` |
 | `stock:low` | Solo `staff`, cuando una variante cruza hacia su stock mínimo | `{ productId, variantId, sku, name, label, stock, stockMin }` |
 
 ### Imágenes
