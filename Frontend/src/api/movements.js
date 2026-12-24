@@ -4,9 +4,11 @@ import { http } from './http.js';
  * Movimientos de inventario y kárdex (incremento 3).
  *
  * Movimiento: { _id, type: 'entrada'|'salida'|'ajuste', reason, quantity,
- *   stockAfter, reference, createdAt, product: { _id, name, sku },
+ *   stockAfter, price, reference, createdAt, product: { _id, name, sku },
  *   variant: { _id, sku, label }, user: { _id, name } }
  *   quantity: entrada/salida positivo; ajuste con signo (+3 / -2).
+ *   price: precio unitario guardado al vender (solo salidas; lo pone el servidor,
+ *     POST no lo acepta). null en entradas, ajustes y ventas antiguas.
  *
  *   POST /api/movements                              (admin; vendedor solo 'salida')
  *     entrada/salida: { type, productId, variantId, quantity, reference? }

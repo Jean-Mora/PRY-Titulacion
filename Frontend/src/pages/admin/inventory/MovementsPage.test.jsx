@@ -20,11 +20,12 @@ const mov = (over) => ({
 
 const LIST = {
   items: [
-    mov({ type: 'salida', reason: 'venta', quantity: 3, stockAfter: 7 }),
-    mov({ type: 'ajuste', reason: 'conteo', quantity: -1, stockAfter: 10 }),
-    mov({ type: 'entrada', reason: 'compra', quantity: 11, stockAfter: 11, reference: 'FAC-12' }),
+    mov({ type: 'salida', reason: 'venta', quantity: 3, stockAfter: 7, price: 1.5 }),
+    mov({ type: 'ajuste', reason: 'conteo', quantity: -1, stockAfter: 10, price: null }),
+    mov({ type: 'entrada', reason: 'compra', quantity: 11, stockAfter: 11, reference: 'FAC-12', price: null }),
+    mov({ type: 'salida', reason: 'venta', quantity: 2, stockAfter: 0, price: null }),
   ],
-  page: 1, limit: 25, total: 3, pages: 1,
+  page: 1, limit: 25, total: 4, pages: 1,
 };
 
 const CUADERNO = { _id: 'p1', sku: 'CUA-100', name: 'Cuaderno 100 hojas', price: 1.5, stock: 7, variants: [{ _id: 'v1', sku: 'CUA-100', label: 'Única', stock: 7 }] };
@@ -59,6 +60,16 @@ describe('MovementsPage', () => {
     expect(within(rows[2]).getByText('+11')).toBeInTheDocument();
     expect(within(rows[2]).getByText('FAC-12')).toBeInTheDocument();
     expect(within(rows[0]).getByRole('link', { name: 'Cuaderno 100 hojas' })).toHaveAttribute('href', '/admin/kardex/p1');
+  });
+
+  it('muestra el importe de cada venta con el precio guardado; las ventas antiguas dicen "Sin precio"', async () => {
+    renderPage();
+    const rows = (await screen.findAllByRole('row')).slice(1);
+    expect(within(rows[0]).getByText('$4,50')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('$1,50 c/u')).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/\$/)).not.toBeInTheDocument(); // un ajuste no tiene precio
+    expect(within(rows[2]).queryByText(/\$|Sin precio/)).not.toBeInTheDocument();
+    expect(within(rows[3]).getByText('Sin precio')).toBeInTheDocument();
   });
 
   it('los filtros de la URL llegan a la API', async () => {

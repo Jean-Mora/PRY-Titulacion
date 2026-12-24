@@ -13,15 +13,15 @@ const CAT = { _id: 'c1', name: 'Escritura' };
 
 const TOP = {
   from: '2026-11-24', to: '2026-12-23', days: 30,
-  summary: { units: 15, sales: 4, products: 2 },
+  summary: { units: 15, sales: 4, products: 2, revenue: 8.1, unitsWithoutPrice: 0 },
   items: [
     {
-      productId: 'p1', sku: 'ESF-BIC', name: 'Esferográfico BIC', category: CAT, units: 12, sales: 2, quotationUnits: 12,
+      productId: 'p1', sku: 'ESF-BIC', name: 'Esferográfico BIC', category: CAT, units: 12, sales: 2, quotationUnits: 12, revenue: 3.6, unitsWithoutPrice: 0,
       stock: -4, perDay: 0.4, coverageDays: 0, rotation: null,
       variants: [{ variantId: 'v1', sku: 'ESF-BIC-AZ', label: 'Azul', units: 12 }],
     },
     {
-      productId: 'p2', sku: 'CUA-100', name: 'Cuaderno 100 hojas', category: null, units: 3, sales: 2, quotationUnits: 1,
+      productId: 'p2', sku: 'CUA-100', name: 'Cuaderno 100 hojas', category: null, units: 3, sales: 2, quotationUnits: 1, revenue: 4.5, unitsWithoutPrice: 0,
       stock: 20, perDay: 0.1, coverageDays: 200, rotation: 0.14,
       variants: [{ variantId: 'v9', sku: 'CUA-100', label: 'Única', units: 3 }],
     },
@@ -128,6 +128,36 @@ describe('ReportsPage', () => {
     expect(within(cua).getByText('200 días')).toBeInTheDocument();
     expect(within(cua).getByText('0,1×')).toBeInTheDocument();
     expect(within(bic).getByText('Sin datos')).toBeInTheDocument(); // rotación null
+
+    // Ingresos con el precio guardado en cada venta.
+    expect(screen.getByText('Ingresos').nextSibling).toHaveTextContent('$8,10');
+    expect(within(bic).getByText('$3,60')).toBeInTheDocument();
+    expect(screen.queryByText(/antes de que se guardara el precio/)).not.toBeInTheDocument();
+  });
+
+  it('ingresos parciales: avisa cuántas unidades no tienen precio y marca cada fila', async () => {
+    renderAt('/admin/reportes', {
+      'GET /api/reports/mas-vendidos': () =>
+        jsonResponse({
+          ...TOP,
+          summary: { ...TOP.summary, revenue: 3.6, unitsWithoutPrice: 3 },
+          items: [TOP.items[0], { ...TOP.items[1], revenue: null, unitsWithoutPrice: 3 }],
+        }),
+    });
+    expect(await screen.findByText(/3 unidades se vendieron antes de que se guardara el precio/)).toBeInTheDocument();
+    expect(screen.getByText('parcial (ver aviso)')).toBeInTheDocument();
+    const cua = screen.getByRole('link', { name: 'Cuaderno 100 hojas' }).closest('tr');
+    expect(within(cua).getByText('Sin precio')).toBeInTheDocument();
+  });
+
+  it('sin ningún precio guardado los ingresos se muestran como "—", no como $0', async () => {
+    renderAt('/admin/reportes', {
+      'GET /api/reports/mas-vendidos': () =>
+        jsonResponse({ ...TOP, summary: { ...TOP.summary, revenue: null, unitsWithoutPrice: 15 }, items: TOP.items.map((i) => ({ ...i, revenue: null, unitsWithoutPrice: i.units })) }),
+    });
+    expect(await screen.findByText('ventas sin precio guardado')).toBeInTheDocument();
+    expect(screen.getByText('Ingresos').nextSibling).toHaveTextContent('—');
+    expect(screen.queryByText('$0,00')).not.toBeInTheDocument();
   });
 
   it('el período y la categoría van a la URL y a la API', async () => {

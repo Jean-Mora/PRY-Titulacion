@@ -17,8 +17,8 @@ const PRODUCT = {
   ],
 };
 const ITEMS = [
-  { _id: 'm1', type: 'entrada', reason: 'compra', quantity: 10, stockAfter: 10, reference: 'FAC-1', createdAt: '2026-12-01T10:00:00Z', variant: { _id: 'v1', label: 'Azul' }, user: { name: 'Ana' } },
-  { _id: 'm2', type: 'salida', reason: 'venta', quantity: 6, stockAfter: 4, reference: '', createdAt: '2026-12-02T10:00:00Z', variant: { _id: 'v1', label: 'Azul' }, user: { name: 'Luis' } },
+  { _id: 'm1', type: 'entrada', reason: 'compra', quantity: 10, stockAfter: 10, price: null, reference: 'FAC-1', createdAt: '2026-12-01T10:00:00Z', variant: { _id: 'v1', label: 'Azul' }, user: { name: 'Ana' } },
+  { _id: 'm2', type: 'salida', reason: 'venta', quantity: 6, stockAfter: 4, price: 0.3, reference: '', createdAt: '2026-12-02T10:00:00Z', variant: { _id: 'v1', label: 'Azul' }, user: { name: 'Luis' } },
 ];
 
 function renderPage({ role = 'admin', kardex } = {}) {
@@ -46,9 +46,10 @@ describe('KardexPage', () => {
 
     const [, first, second] = screen.getAllByRole('row');
     const cells = (row) => within(row).getAllByRole('cell').map((c) => c.textContent);
-    // Fecha, Variante, Movimiento, Entra, Sale, Saldo, Usuario, Referencia
-    expect(cells(first).slice(3)).toEqual(['10', '', '10', 'Ana', 'FAC-1']);
-    expect(cells(second).slice(3)).toEqual(['', '6', '4', 'Luis', '—']);
+    // Fecha, Variante, Movimiento, Entra, Sale, Saldo, Venta, Usuario, Referencia
+    expect(cells(first).slice(3)).toEqual(['10', '', '10', '', 'Ana', 'FAC-1']);
+    // La venta muestra el importe con el precio guardado (6 × $0,30).
+    expect(cells(second).slice(3)).toEqual(['', '6', '4', '$1,80$0,30 c/u', 'Luis', '—']);
   });
 
   it('solo el admin ve los botones de entrada y ajuste', async () => {
