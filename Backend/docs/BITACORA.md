@@ -10,7 +10,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | 5–6 | 3. Inventario | ✅ Backend completo: movimientos, kárdex, alertas de stock mínimo y Socket.io |
 | 7–8 | 4. Catálogo público | ✅ Backend completo: búsqueda, filtros, detalle por slug e índices |
 | 9 | 5. Cotizaciones | ✅ Backend completo: crear, editar, estados y conversión en venta |
-| 10 | 6. Reportes y validación | Pendiente |
+| 10 | 6. Reportes y validación | ✅ Backend de reportes completo · ⏳ validación con el propietario |
 | 11 | 7. Go-Live | Pendiente |
 
 ---
@@ -619,3 +619,45 @@ vez, dos cotizaciones por las mismas unidades, producto eliminado, búsqueda y m
 
 Cotización de 3 cuadernos y 5 lápices con 2 en stock: la venta se rechazó y no se descontó nada; al
 editarla a 2 lápices y enviar 3 ventas a la vez respondió 200, 409 y 409, con 2 movimientos en total.
+
+---
+
+## Incremento 6 — Reportes (semana 10) · backend
+
+- **Fecha:** 23 de diciembre de 2026 · **Rama:** `inc-6/reports` (creada sobre `inc-5/quotations`)
+- **Entregable del plan:** `reports` con agregaciones de MongoDB, y corrección de errores. No quedaban
+  errores conocidos por corregir en el backend.
+- El frontend lo hace otra sesión en la misma rama.
+
+### 1. Módulo `reports` (solo admin, solo lectura)
+
+`reports.schema.js`, `reports.service.js`, `reports.controller.js` y `reports.routes.js`. No tiene modelo:
+se calcula al momento desde productos, movimientos y cotizaciones, así nunca queda desactualizado.
+Sin fechas se usan los últimos 30 días; los días son de Ecuador.
+
+| Reporte | Cómo se calcula |
+|---|---|
+| `stock-minimo` | Los mismos datos que las alertas del panel, más la categoría y `missing` (mínimo − stock). |
+| `mas-vendidos` | Suma las salidas del período por producto y variante. `coverageDays` = stock ÷ ventas por día. `rotation` = unidades vendidas ÷ stock promedio entre el inicio y el fin del período, reconstruido desde los movimientos. |
+| `sin-movimiento` | Productos activos **con stock** que no se **vendieron** en el plazo. Reponer o contar no cuenta como venta. Los creados dentro del plazo no aparecen. Ordena por `value` (stock × costo), el dinero detenido. |
+| `conversion` | Cotizaciones **creadas** en el período, aunque se vendieran después. `conversionRate` = vendidas ÷ total; `closedRate` = vendidas ÷ (vendidas + canceladas). Sin datos, las tasas son `null` y no 0. |
+
+La rotación y los días de cobertura vienen del plan de titulación (reportes avanzados).
+
+### 2. Límites
+
+- **No hay ingresos ni ganancias por producto.** Un movimiento no guarda el precio de venta, y usar el
+  precio actual daría cifras falsas tras un cambio de precio. Para tenerlos hay que guardar el precio en
+  cada salida; solo serviría desde ese momento en adelante.
+- **La rotación es una aproximación:** promedia dos puntos (inicio y fin), no el stock de cada día.
+- `perDay` divide para todos los días del período, aunque el producto sea más nuevo.
+
+### 3. Pruebas — 18 archivos, 306 pruebas, todas pasan
+
+30 nuevas, con ventas fechadas en el pasado: permisos, orden, período, hora de Ecuador, cobertura,
+rotación con valores calculados a mano, productos que no deben aparecer, faltantes, tasas y casos vacíos.
+
+### 4. Verificado con el servidor real
+
+Con 8 lápices vendidos por cotización y 4 cuadernos en mostrador, los cuatro reportes devolvieron las
+cifras esperadas (lápiz: stock 2, faltan 3, alcanza para 7 días; conversión 50 %).
