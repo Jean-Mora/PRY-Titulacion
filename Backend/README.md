@@ -136,7 +136,7 @@ Listados paginados: `{ items, page, limit, total, pages }` (`?page=1&limit=20`, 
 | `PATCH /api/quotations/:id` | Admin, vendedor | `{ customer?, items? }`, solo en recibida o confirmada. 409 `QUOTATION_LOCKED`, `QUOTATION_CHANGED` |
 | `PATCH /api/quotations/:id/status` | Admin, vendedor | `{ status }`. "vendida" descuenta inventario. 409 `INVALID_TRANSITION`, `ITEM_UNAVAILABLE`, `INSUFFICIENT_STOCK` |
 | `GET /api/reports/stock-minimo` | Admin | Variantes en o bajo su mínimo y cuánto falta (`categoryId`) |
-| `GET /api/reports/mas-vendidos` | Admin | Unidades vendidas por producto, días de cobertura y rotación (`from`, `to`, `categoryId`, `limit`) |
+| `GET /api/reports/mas-vendidos` | Admin | Unidades e ingresos por producto, días de cobertura y rotación (`from`, `to`, `categoryId`, `limit`) |
 | `GET /api/reports/sin-movimiento` | Admin | Productos con stock que no se venden y su valor al costo (`days`, `categoryId`) |
 | `GET /api/reports/conversion` | Admin | Cotizaciones por estado, tasas y montos (`from`, `to`) |
 

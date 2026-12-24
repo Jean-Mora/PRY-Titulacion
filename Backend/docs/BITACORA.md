@@ -646,7 +646,7 @@ La rotación y los días de cobertura vienen del plan de titulación (reportes a
 
 ### 2. Límites
 
-- **No hay ingresos ni ganancias por producto.** Un movimiento no guarda el precio de venta, y usar el
+- *(Resuelto después: ver "Cada venta guarda su precio")* **No hay ingresos ni ganancias por producto.** Un movimiento no guarda el precio de venta, y usar el
   precio actual daría cifras falsas tras un cambio de precio. Para tenerlos hay que guardar el precio en
   cada salida; solo serviría desde ese momento en adelante.
 - **La rotación es una aproximación:** promedia dos puntos (inicio y fin), no el stock de cada día.
@@ -661,3 +661,28 @@ rotación con valores calculados a mano, productos que no deben aparecer, faltan
 
 Con 8 lápices vendidos por cotización y 4 cuadernos en mostrador, los cuatro reportes devolvieron las
 cifras esperadas (lápiz: stock 2, faltan 3, alcanza para 7 días; conversión 50 %).
+
+---
+
+## Cambio: cada venta guarda su precio
+
+- **Fecha:** 23 de diciembre de 2026 · **Rama:** `feat/precio-venta` (creada sobre `inc-6/reports`)
+- **Por qué:** sin el precio de cada venta no se podían reportar ingresos, y el dato no se puede
+  recuperar después. Decisión del autor, antes de salir a producción.
+
+| Archivo | Cambio |
+|---|---|
+| `movements.model.js` | Campo `price`: precio unitario de la salida. `null` en entradas, ajustes y ventas anteriores. |
+| `movements.service.js` | Lo pone el servidor: en mostrador, el precio del producto en ese momento; en una cotización, el precio acordado. La API rechaza un precio enviado por quien vende. |
+| `reports.service.js` | `mas-vendidos` agrega `revenue` y `unitsWithoutPrice`, por producto y en el resumen. |
+
+- **Las ventas anteriores no se estiman** con el precio actual: se cuentan en `unitsWithoutPrice`, para
+  avisar que el ingreso es parcial. Si ninguna venta tiene precio, `revenue` es `null` y no 0.
+- La suma se hace en centavos enteros, para no arrastrar errores de decimales.
+- `GET /api/movements` y el kárdex incluyen `price`.
+- **No se guarda el costo**, así que todavía no se puede calcular la ganancia.
+
+**Pruebas — 310, todas pasan** (4 nuevas): el precio no cambia al editar el producto, no se acepta un
+precio del cliente, precio acordado en cotizaciones, e ingresos con ventas antiguas mezcladas.
+
+**Verificado con el servidor real:** 4 cuadernos a $1, cambio de precio a $7 y 1 cuaderno más → $11.
