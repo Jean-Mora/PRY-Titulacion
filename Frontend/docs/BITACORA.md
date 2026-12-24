@@ -10,7 +10,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | 5–6 | 3. Inventario | ✅ Frontend completo: venta rápida, movimientos, kárdex, stock en vivo y alertas (probado contra el backend real) |
 | 7–8 | 4. Catálogo público | ✅ Frontend completo: cuadrícula, búsqueda, filtros en la URL, detalle con WhatsApp y stock en vivo (probado contra el backend real) |
 | 9 | 5. Cotizaciones | ✅ Frontend completo: listado, editor, estados, venta con salida de inventario y envío por WhatsApp (probado contra el backend real) |
-| 10 | 6. Reportes y validación | Pendiente |
+| 10 | 6. Reportes y validación | ✅ Frontend completo: cuatro reportes con gráficos y CSV, y optimización de carga (probado contra el backend real) |
 | 11 | 7. Go-Live | Pendiente |
 
 ---
@@ -671,4 +671,87 @@ MongoDB en memoria con 5 productos (uno inactivo): la portada muestra **4** con 
 ### Verificación contra el backend real
 
 Como vendedor: nueva cotización para "María López" con 12 esferos azules (stock 8, aviso "faltan 4 u.") y 1 cuaderno → **COT-000001**, total $5,10; el enlace de WhatsApp va a `wa.me/593991234567` con el detalle. Confirmar → Vender: el modal avisa que quedará en negativo; tras confirmar, la cotización queda Vendida y de solo lectura. En Productos → Faltantes aparece "Esferográfico BIC · Azul −4", y en el kárdex: **Salida · Cotización · 12 · saldo −4 · COT-000001**.
+
+---
+
+## Incremento 6 — Reportes y optimización de carga (semana 10)
+
+- **Fecha:** 23 de diciembre de 2026
+- **Rama:** `inc-6/reports` (desde `main`; cada sesión toca solo su carpeta)
+- **Entregable del plan:** `admin/reports` (ReportsPage) y optimización de carga.
+  Solo frontend; el backend lo hizo la otra sesión. Contrato definitivo (solo administrador; fechas
+  `AAAA-MM-DD` en hora de Ecuador; sin fechas = últimos 30 días; filtro `categoryId` opcional):
+
+| Endpoint | Qué devuelve |
+|---|---|
+| `GET /api/reports/mas-vendidos?from&to&categoryId&limit` | Una fila por producto: `units`, `sales`, `quotationUnits`, `stock` (puede ser negativo), `perDay`, `coverageDays`, `rotation` (`null` = sin datos) y desglose `variants`. `summary { units, sales, products }`. |
+| `GET /api/reports/stock-minimo?categoryId` | Variantes en o bajo su `stockMin`, con `missing`; `summary { variants, outOfStock }`. Estado actual, sin período. |
+| `GET /api/reports/sin-movimiento?days&categoryId` | Productos con stock **sin ventas** desde `since`; `value` = stock × costo, `lastSaleAt` (`null` = nunca vendido), `daysWithoutSale`. `summary { products, units, value }`. |
+| `GET /api/reports/conversion?from&to` | Cotizaciones creadas en el período: `byStatus`, `conversionRate` y `closedRate` en % (`null` sin datos), `quotedAmount`, `soldAmount`, `averageHoursToSale`. |
+
+**No hay montos de venta por producto:** el movimiento no guarda el precio de ese momento, y
+calcularlo con el precio de hoy daría cifras falsas después de un cambio de precio (decisión del backend).
+El plan también menciona un gráfico de ventas por día y por categoría ("Could"); el backend no tiene ese
+endpoint y queda para cuando el propietario lo pida.
+
+### Qué se agregó
+
+| Archivo | Qué hace |
+|---|---|
+| `api/reports.js` | `getReport(tipo, filtros)` con el contrato documentado. |
+| `utils/reports.js` | Período (`todayEC` en hora de Ecuador, presets 7/30/90 días o rango), formatos (`formatPercent` con `null` → "—", `formatHours`, `formatDate`), `coverageInfo` (Sin stock · menos de 7 días en rojo · menos de 15 en ámbar) y `toCsv` para Excel en español (`;` y coma decimal). |
+| `reports/ReportsPage.jsx` | `/admin/reportes`: pestañas accesibles (`role="tab"`) para **Más vendidos**, **Stock mínimo**, **Sin movimiento** y **Cotizaciones**. Cada reporte muestra solo sus filtros (período, categoría o días), y **todos quedan en la URL** (`?reporte=&periodo=&desde=&hasta=&categoria=&dias=`). Los datos se guardan junto con su tipo, así al cambiar de pestaña nunca se pintan datos de otro reporte. |
+| `reports/TopSellersReport.jsx` | Cifras (unidades, ventas, productos, cuántos se agotan en menos de 7 días), gráfico de barras del top 10 y tabla con desglose por variante, por día, stock, **cobertura** y **rotación**. Enlace al kárdex. |
+| `reports/LowStockReport.jsx` | Lista de compras: barra de nivel (`StockLevel`), cuánto falta para el mínimo y el total a reponer. |
+| `reports/NoSalesReport.jsx` | Productos sin ventas en 30/60/90/180/365 días, ordenados por **capital inmovilizado** (stock × costo), con "Nunca vendido". |
+| `reports/ConversionReport.jsx` | Tasa de conversión y de cierre, monto vendido frente al cotizado, tiempo promedio hasta la venta y barras por estado; enlace a las cotizaciones confirmadas pendientes. |
+| `reports/components/ReportParts.jsx` | `KpiTile`, `BarList` (barras horizontales de un solo color, valor escrito en cada fila y detalle al pasar el mouse o enfocar con el teclado), `ReportTable` y `CsvButton`. |
+
+**Gráficos sin librería:** las barras son HTML y CSS (≈1 kB). Una librería de gráficos sumaría entre 40 y 100 kB
+gzip a una pantalla que solo usa barras. Tienen una sola serie y un solo color; el nombre va escrito, así que el
+color nunca es la única señal. Cada barra se puede enfocar con el teclado y lee su valor (`aria-label`). La tabla de
+cada reporte cumple la función de "vista de tabla" del gráfico.
+
+### Optimización de carga
+
+| Cambio | Archivo | Efecto |
+|---|---|---|
+| React y el router en su propio archivo (`codeSplitting.groups` de Vite 8 / Rolldown) | `vite.config.js` | El código de la app bajó de **92,9 kB** a **14,8 kB** gzip. React (81,4 kB) casi no cambia entre despliegues, así que el navegador y CloudFront lo conservan en caché y solo se descarga de nuevo lo que cambió. |
+| Precarga por intención: al pasar el mouse, enfocar o tocar un enlace del menú o un acceso rápido, se descarga esa pantalla. No se precarga nada si el celular tiene activado el **ahorro de datos**. | `routes/adminPages.js` (nuevo), `AdminLayout.jsx`, `DashboardPage.jsx` | Al hacer clic la pantalla ya está descargada. `App.jsx` toma las pantallas de la misma tabla. |
+| `Suspense` alrededor del contenido del panel | `AdminLayout.jsx` | Mientras baja una sección, el menú y la cabecera siguen visibles, en lugar de un spinner de pantalla completa. |
+| Imagen principal del detalle con `fetchPriority="high"` y miniaturas del buscador con `loading="lazy"` | `ProductDetailPage.jsx`, `ProductPicker.jsx` | La imagen que más importa llega primero y las miniaturas fuera de pantalla no compiten con ella. |
+
+### Pruebas — 17 archivos, 110 pruebas, todas pasan
+
+`Reports.test.jsx` (11):
+- **Utilidades:**
+  - el período (preset, rango y rango al revés);
+  - "hoy" según la hora de Ecuador;
+  - la cobertura, las horas y el CSV con `;` y coma decimal.
+- **Más vendidos:** el período por defecto va a la API; también se prueban el gráfico, el stock negativo, "Sin stock", el desglose por variante y la rotación `null`.
+- **Filtros:**
+  - el período y la categoría quedan en la URL y llegan a la API;
+  - un rango personalizado usa las fechas elegidas.
+- **Stock mínimo:** se muestra sin período y enlaza al kárdex de la variante.
+- **Sin movimiento:** los días quedan en la URL y aparecen "Nunca vendido" y el valor al costo.
+- **Cotizaciones:** las tasas en %, y "—" cuando el dato es `null`.
+- **Errores:** el error del servidor se muestra con opción de reintentar.
+
+### Verificación contra el backend real
+
+Como administrador, con datos sembrados (ventas de mostrador, cuatro cotizaciones y productos creados hace 120 días):
+- **Más vendidos (30 días):**
+  - 35 unidades en 8 ventas;
+  - Lápiz HB 15;
+  - Esferográfico BIC 14 (Azul 12 · Rojo 2, stock −3, "Sin stock");
+  - Cuaderno 6.
+  - La venta del compás de hace 45 días queda fuera del período.
+- **Stock mínimo:** esfero azul −4 (+9) y rojo 1 (+4); 13 unidades para llegar al mínimo.
+- **Sin movimiento:**
+  - a 30 días: Mochila ($44,00, nunca vendida, 120 días) y Compás ($7,20, última venta el 8 nov.); capital inmovilizado $51,20;
+  - a 60 días: solo la mochila.
+- **Cotizaciones:** conversión 25 % (1 vendida de 4), cierre 50 %, $5,10 vendidos de $33,10 cotizados.
+- **Precarga:** al pasar el mouse sobre "Reportes" en el menú, el navegador pidió `ReportsPage` antes del clic.
+- **Celular (375 px):** las cifras pasan a dos columnas y las barras se ajustan.
+  Ahí se corrigió que el gráfico era muy angosto y que la tabla pedía desplazarse más de lo necesario.
 

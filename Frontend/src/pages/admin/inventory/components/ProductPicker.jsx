@@ -124,7 +124,7 @@ export default function ProductPicker({ onSelect, label = 'Buscar producto', aut
                 className={`flex cursor-pointer items-center gap-3 px-4 py-2.5 ${i === active ? 'bg-brand-50 dark:bg-brand-950' : ''}`}
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
-                  {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-cover" /> : <Icon name="box" className="h-5 w-5 text-slate-400" />}
+                  {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Icon name="box" className="h-5 w-5 text-slate-400" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-slate-900 dark:text-slate-100">{p.name}</span>

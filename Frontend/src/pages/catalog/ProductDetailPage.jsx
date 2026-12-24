@@ -104,8 +104,9 @@ export default function ProductDetailPage() {
 
       <div className="grid gap-6 md:grid-cols-2 md:gap-10">
         <div className="relative aspect-square overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+          {/* La imagen principal de la página se pide con prioridad alta. */}
           {product.imageUrl ? (
-            <img src={product.imageUrl} alt={product.name} className="h-full w-full object-cover" />
+            <img src={product.imageUrl} alt={product.name} fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
           ) : (
             <span className="flex h-full w-full items-center justify-center text-slate-300 dark:text-slate-600">
               <Icon name="box" className="h-20 w-20" strokeWidth={1} />
