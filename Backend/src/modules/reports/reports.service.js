@@ -3,8 +3,9 @@
  * conversión de cotizaciones. Todo sale de los movimientos y las cotizaciones,
  * sin guardar resúmenes aparte que puedan quedar desactualizados.
  *
- * No hay montos de venta por producto: un movimiento no guarda el precio, y
- * calcularlo con el precio de hoy daría cifras falsas tras un cambio de precio.
+ * Los ingresos usan el precio guardado en cada venta. Las ventas anteriores a
+ * que se guardara no se estiman con el precio de hoy (daría cifras falsas): se
+ * informan aparte en unitsWithoutPrice.
  */
 const { Types } = require('mongoose');
 const { publicTotal } = require('../../utils/publicStock');
@@ -69,6 +70,16 @@ function rotationOf(units, stockNow, { during, after }) {
   return average > 0 ? round(units / average, 2) : null;
 }
 
+/** Suma en centavos enteros, para no arrastrar errores de decimales. */
+const REVENUE_CENTS = {
+  $sum: { $multiply: [{ $round: [{ $multiply: [{ $ifNull: ['$price', 0] }, 100] }, 0] }, '$quantity'] },
+};
+const UNITS_WITHOUT_PRICE = { $sum: { $cond: [{ $eq: [{ $ifNull: ['$price', null] }, null] }, '$quantity', 0] } };
+
+/** Ingresos en dólares; null si ninguna de esas ventas guardó su precio. */
+const revenueOf = ({ units, revenueCents, unitsWithoutPrice }) =>
+  units > 0 && unitsWithoutPrice === units ? null : revenueCents / 100;
+
 async function bestSellers({ from, to, categoryId, limit }) {
   const match = { type: 'salida', createdAt: { $gte: from, $lte: to } };
   if (categoryId) {
@@ -83,6 +94,8 @@ async function bestSellers({ from, to, categoryId, limit }) {
         units: { $sum: '$quantity' },
         sales: { $sum: 1 },
         quotationUnits: { $sum: { $cond: [{ $eq: ['$reason', 'cotizacion'] }, '$quantity', 0] } },
+        revenueCents: REVENUE_CENTS,
+        unitsWithoutPrice: UNITS_WITHOUT_PRICE,
       },
     },
     { $sort: { units: -1, _id: 1 } },
@@ -92,6 +105,8 @@ async function bestSellers({ from, to, categoryId, limit }) {
         units: { $sum: '$units' },
         sales: { $sum: '$sales' },
         quotationUnits: { $sum: '$quotationUnits' },
+        revenueCents: { $sum: '$revenueCents' },
+        unitsWithoutPrice: { $sum: '$unitsWithoutPrice' },
         variants: { $push: { variantId: '$_id.variantId', units: '$units' } },
       },
     },
@@ -120,6 +135,8 @@ async function bestSellers({ from, to, categoryId, limit }) {
       units: r.units,
       sales: r.sales,
       quotationUnits: r.quotationUnits,
+      revenue: revenueOf(r),
+      unitsWithoutPrice: r.unitsWithoutPrice,
       stock,
       perDay: round(r.units / days, 2),
       coverageDays: stock > 0 ? Math.floor((stock * days) / r.units) : 0,
@@ -131,7 +148,24 @@ async function bestSellers({ from, to, categoryId, limit }) {
     };
   });
 
-  return { from: toDay(from), to: toDay(to), days, items, summary: { units: sumBy(rows, 'units'), sales: sumBy(rows, 'sales'), products: rows.length } };
+  const totals = {
+    units: sumBy(rows, 'units'),
+    revenueCents: sumBy(rows, 'revenueCents'),
+    unitsWithoutPrice: sumBy(rows, 'unitsWithoutPrice'),
+  };
+  return {
+    from: toDay(from),
+    to: toDay(to),
+    days,
+    items,
+    summary: {
+      units: totals.units,
+      sales: sumBy(rows, 'sales'),
+      products: rows.length,
+      revenue: revenueOf(totals),
+      unitsWithoutPrice: totals.unitsWithoutPrice,
+    },
+  };
 }
 
 /**

@@ -689,9 +689,9 @@ Como vendedor: nueva cotización para "María López" con 12 esferos azules (sto
 | `GET /api/reports/sin-movimiento?days&categoryId` | Productos con stock **sin ventas** desde `since`; `value` = stock × costo, `lastSaleAt` (`null` = nunca vendido), `daysWithoutSale`. `summary { products, units, value }`. |
 | `GET /api/reports/conversion?from&to` | Cotizaciones creadas en el período: `byStatus`, `conversionRate` y `closedRate` en % (`null` sin datos), `quotedAmount`, `soldAmount`, `averageHoursToSale`. |
 
-**No hay montos de venta por producto:** el movimiento no guarda el precio de ese momento, y
-calcularlo con el precio de hoy daría cifras falsas después de un cambio de precio (decisión del backend).
-El plan también menciona un gráfico de ventas por día y por categoría ("Could"); el backend no tiene ese
+**Montos de venta:** al principio no se mostraban, porque el movimiento no guardaba el precio y calcularlo
+con el de hoy daría cifras falsas. El propietario aprobó guardar el precio en cada venta; ver la sección
+"Precio de cada venta" más abajo. El plan también menciona un gráfico de ventas por día y por categoría ("Could"); el backend no tiene ese
 endpoint y queda para cuando el propietario lo pida.
 
 ### Qué se agregó
@@ -754,4 +754,52 @@ Como administrador, con datos sembrados (ventas de mostrador, cuatro cotizacione
 - **Precarga:** al pasar el mouse sobre "Reportes" en el menú, el navegador pidió `ReportsPage` antes del clic.
 - **Celular (375 px):** las cifras pasan a dos columnas y las barras se ajustan.
   Ahí se corrigió que el gráfico era muy angosto y que la tabla pedía desplazarse más de lo necesario.
+
+---
+
+## Incremento 6 — ajuste: precio de cada venta (pedido del propietario)
+
+- **Fecha:** 23 de diciembre de 2026
+- **Rama:** `feat/precio-venta` (creada por la sesión del backend sobre `inc-6/reports`)
+- **Motivo:** el propietario aprobó que cada venta guarde su precio para ver ingresos reales. El backend copia
+  el precio al vender: en el mostrador, el precio del producto; en una cotización, el precio acordado.
+  `POST /api/movements` no acepta `price`, porque lo pone el servidor.
+
+| Campo nuevo | Dónde |
+|---|---|
+| `price` (unitario; `null` en entradas, ajustes y ventas antiguas) | Cada movimiento de `GET /api/movements` y `GET /api/products/:id/kardex` |
+| `revenue` (número, o `null` si ninguna venta tiene precio) y `unitsWithoutPrice` | Cada fila y el `summary` de `GET /api/reports/mas-vendidos` |
+
+### Qué cambió
+
+| Archivo | Qué hace |
+|---|---|
+| `utils/movements.js` | `saleAmount(movimiento)`: precio unitario y total de la venta, calculado en centavos. Devuelve `null` si no es venta o no tiene precio. |
+| `inventory/components/SalePrice.jsx` (nuevo) | Celda "Venta": total en negrita y "$0,30 c/u" debajo. Queda vacía en entradas y ajustes, y dice "Sin precio" en una venta antigua. |
+| `inventory/KardexPage.jsx`, `inventory/MovementsPage.jsx` | Nueva columna **Venta**. |
+| `reports/TopSellersReport.jsx` | La cifra **Ingresos** reemplaza a "Productos vendidos" (ese número pasa a la ayuda de "Unidades vendidas"). La tabla suma una columna **Ingreso**, y el detalle del gráfico y el CSV también lo incluyen. |
+
+**Ventas sin precio:** las ventas anteriores al cambio no se estiman con el precio de hoy.
+- **Ingreso parcial:** si hay alguna, un aviso dice cuántas unidades quedaron fuera, la cifra se pinta en ámbar ("parcial") y cada fila afectada muestra "parcial · N u. sin precio".
+- **Sin ningún precio:** el ingreso aparece como "—" y no como $0,00.
+
+### Pruebas — 17 archivos, 113 pruebas, todas pasan
+
+- `Reports.test.jsx` (+2):
+  - **ingresos parciales:** el aviso con las unidades sin precio y "Sin precio" en la fila;
+  - **sin ningún precio:** "—" en lugar de $0;
+  - además, la prueba principal verifica los ingresos ($8,10 y $3,60).
+- `MovementsPage.test.jsx` (+1): importe y precio unitario de una venta, celda vacía en ajustes y entradas, y "Sin precio" en una venta antigua.
+- `KardexPage.test.jsx`: la columna Venta muestra "$1,80 · $0,30 c/u" (6 × $0,30).
+
+### Verificación contra el backend real
+
+Se usaron las mismas ventas y cotizaciones de la verificación anterior, y a una venta de 5 lápices se le quitó el precio para simular una venta antigua.
+- **Más vendidos:**
+  - **Ingresos $15,70 (parcial):** lápiz $2,50, esferos $4,20 y cuadernos $9,00, con el aviso de 5 unidades sin precio.
+  - **Lápiz HB:** su fila muestra "parcial · 5 u. sin precio".
+- **Inventario:**
+  - la venta por cotización COT-000001 muestra $3,60 (12 × $0,30, el precio acordado);
+  - las ventas de mostrador muestran su importe;
+  - la venta antigua del lápiz dice "Sin precio".
 

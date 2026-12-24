@@ -41,10 +41,11 @@ async function product(sku, { category = utiles, stock = 0, created = 100, ...da
 }
 
 /** Movimiento con fecha; no cambia el stock (se fija al crear el producto). */
-const moveAt = (p, when, quantity, { type = 'salida', reason = 'venta', variant = 0 } = {}) =>
+const moveAt = (p, when, quantity, { type = 'salida', reason = 'venta', variant = 0, price } = {}) =>
   Movement.collection.insertOne({
     type, reason, quantity, productId: p._id, variantId: p.variants[variant]._id, stockAfter: 0, reference: '', userId: adminId,
     createdAt: when instanceof Date ? when : ago(when),
+    ...(price === undefined ? {} : { price }), // sin el campo = venta anterior a que se guardara
   });
 
 describe('acceso', () => {
@@ -97,7 +98,7 @@ describe('mas-vendidos', () => {
     expect(items.map((i) => [i.sku, i.units, i.sales, i.quotationUnits])).toEqual([['CUA', 13, 2, 9], ['LAP', 5, 1, 0]]);
     expect(items[0].variants.map((v) => [v.label, v.units])).toEqual([['Rojo', 9], ['Azul', 4]]);
     expect(items[0]).toMatchObject({ category: { name: 'Útiles' }, stock: 15 });
-    expect(summary).toEqual({ units: 18, sales: 3, products: 2 });
+    expect(summary).toMatchObject({ units: 18, sales: 3, products: 2 });
   });
 
   test('ritmo de venta y días de cobertura', async () => {
@@ -128,6 +129,29 @@ describe('mas-vendidos', () => {
     expect((await report('mas-vendidos')).items[0].rotation).toBeNull();
   });
 
+  test('ingresos con el precio de cada venta, no con el actual', async () => {
+    const p = await product('LAP', { price: 50, stock: 5, variants: [{ sku: 'LAP-A', color: 'A', stock: 5 }, { sku: 'LAP-B', color: 'B', stock: 5 }] });
+    await moveAt(p, 5, 3, { price: 0.1 }); // 0,30
+    await moveAt(p, 4, 7, { price: 0.35, variant: 1, reason: 'cotizacion' }); // 2,45
+    await moveAt(p, 3, 100, { type: 'entrada', reason: 'compra', price: null });
+    const { items, summary } = await report('mas-vendidos');
+    expect(items[0]).toMatchObject({ units: 10, revenue: 2.75, unitsWithoutPrice: 0 });
+    expect(summary).toEqual({ units: 10, sales: 2, products: 1, revenue: 2.75, unitsWithoutPrice: 0 });
+  });
+
+  test('las ventas antiguas sin precio se informan aparte y no se estiman', async () => {
+    const mixed = await product('MIX', { price: 1 });
+    const old = await product('OLD', { price: 1 });
+    const gift = await product('GIF', { price: 1 });
+    await moveAt(mixed, 9, 20);
+    await moveAt(mixed, 1, 2, { price: 1.5 });
+    await moveAt(old, 9, 4);
+    await moveAt(gift, 1, 1, { price: 0 });
+    const { items, summary } = await report('mas-vendidos');
+    expect(items.map((i) => [i.sku, i.revenue, i.unitsWithoutPrice])).toEqual([['MIX', 3, 20], ['OLD', null, 4], ['GIF', 0, 0]]);
+    expect(summary).toMatchObject({ revenue: 3, unitsWithoutPrice: 24 });
+  });
+
   test('límite, categoría y resumen de todo el período', async () => {
     const products = await Promise.all(['A', 'B', 'C'].map((s) => product(`P${s}`, { stock: 5 })));
     const other = await product('TEM', { category: arte });
@@ -136,7 +160,7 @@ describe('mas-vendidos', () => {
 
     const top = await report('mas-vendidos', { limit: 1, categoryId: String(utiles._id) });
     expect(top.items.map((i) => i.sku)).toEqual(['PC']);
-    expect(top.summary).toEqual({ units: 6, sales: 3, products: 3 });
+    expect(top.summary).toMatchObject({ units: 6, sales: 3, products: 3 });
   });
 
   test('las fechas se toman en hora de Ecuador', async () => {
@@ -154,7 +178,7 @@ describe('mas-vendidos', () => {
   });
 
   test('sin ventas → lista vacía', async () => {
-    expect(await report('mas-vendidos')).toMatchObject({ items: [], summary: { units: 0, sales: 0, products: 0 } });
+    expect(await report('mas-vendidos')).toMatchObject({ items: [], summary: { units: 0, sales: 0, products: 0, revenue: 0, unitsWithoutPrice: 0 } });
   });
 
   test.each([{ from: '2026-12-05', to: '2026-12-01' }, { from: 'ayer' }, { limit: 0 }, { limit: 500 }, { categoryId: 'x' }])('%j → 400', async (query) => {

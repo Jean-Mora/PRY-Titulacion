@@ -70,6 +70,21 @@ describe('POST /api/movements — salida', () => {
     expect(await stockOf()).toBe(7);
   });
 
+  test('guarda el precio de ese momento; un cambio posterior no lo altera', async () => {
+    await move({ type: 'salida', quantity: 2, ...ids() }, seller);
+    await Product.updateOne({ _id: product._id }, { price: 9.99 });
+    await move({ type: 'salida', quantity: 1, ...ids() }, seller);
+    await move({ type: 'entrada', quantity: 5, ...ids() });
+    await move({ type: 'ajuste', countedStock: 1, ...ids() });
+
+    const res = await request(app).get(`/api/products/${product._id}/kardex`).set('Authorization', admin);
+    expect(res.body.items.map((m) => [m.type, m.price])).toEqual([['salida', 1.5], ['salida', 9.99], ['entrada', null], ['ajuste', null]]);
+  });
+
+  test('quien vende no puede enviar su propio precio → 400', async () => {
+    expect((await move({ type: 'salida', quantity: 1, price: 0.01, ...ids() }, seller)).status).toBe(400);
+  });
+
   test('sin stock suficiente → 409 INSUFFICIENT_STOCK; no cambia el stock ni registra nada', async () => {
     const res = await move({ type: 'salida', quantity: 11, ...ids() });
     expect(res.status).toBe(409);

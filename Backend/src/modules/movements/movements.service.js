@@ -35,7 +35,7 @@ const { variantLabel } = Product;
 /** Motivo por defecto de cada tipo cuando el movimiento viene de la API. */
 const DEFAULT_REASON = Object.freeze({ entrada: 'compra', salida: 'venta', ajuste: 'conteo' });
 
-const PRODUCT_FIELDS = 'sku name stockMin variants';
+const PRODUCT_FIELDS = 'sku name price stockMin variants';
 
 function findVariant(product, variantId) {
   return product?.variants.find((v) => String(v._id) === String(variantId)) ?? null;
@@ -162,6 +162,8 @@ async function applyMovement(input) {
     variantId,
     quantity: type === 'ajuste' ? 1 : input.quantity,
     stockAfter: 0,
+    // Venta de mostrador: el precio lo pone el servidor, no quien vende.
+    price: type === 'salida' ? product.price : null,
     reference,
     userId,
   });
@@ -201,13 +203,13 @@ async function applyMovement(input) {
  *  3) Guarda los movimientos juntos. Si falla, los borra y devuelve el stock.
  *  4) Avisa por socket solo cuando todo quedó guardado.
  *
- * @param {{ items: { productId, variantId, quantity }[], reason, reference, userId }} sale
+ * @param {{ items: { productId, variantId, quantity, price }[], reason, reference, userId }} sale
  */
 async function applySale({ items, reason, reference, userId }) {
   const lines = [];
-  for (const { productId, variantId, quantity } of items) {
+  for (const { productId, variantId, quantity, price } of items) {
     const { product, variant } = await loadProductAndVariant(productId, variantId);
-    const draft = new Movement({ type: 'salida', reason, productId, variantId, quantity, stockAfter: 0, reference, userId });
+    const draft = new Movement({ type: 'salida', reason, productId, variantId, quantity, stockAfter: 0, price, reference, userId });
     await draft.validate();
     lines.push({ productId, variantId, quantity, product, variant, draft });
   }
@@ -267,6 +269,7 @@ async function present(movements) {
       reason: m.reason,
       quantity: m.quantity,
       stockAfter: m.stockAfter,
+      price: m.price ?? null,
       reference: m.reference,
       createdAt: m.createdAt,
       product: p ? { _id: p._id, name: p.name, sku: p.sku } : { _id: m.productId, name: '(producto eliminado)', sku: '' },

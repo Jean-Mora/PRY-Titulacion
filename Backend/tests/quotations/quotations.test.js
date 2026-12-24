@@ -294,6 +294,8 @@ describe('vender una cotización', () => {
     const q = await confirmed();
     await Product.updateOne({ _id: notebook._id }, { price: 99 });
     expect((await setStatus(q, 'vendida')).body.quotation.total).toBe(3.25);
+    // El kárdex guarda el precio acordado, no el de hoy.
+    expect((await Movement.find().sort({ _id: 1 }).lean()).map((m) => m.price)).toEqual([1.1, 0.35]);
   });
 });
 

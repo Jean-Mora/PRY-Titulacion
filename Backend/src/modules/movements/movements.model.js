@@ -42,6 +42,10 @@ const movementSchema = new Schema(
       required: true,
       validate: { validator: Number.isInteger, message: 'El stock resultante debe ser un número entero' },
     },
+    // Precio unitario al que se vendió (solo salidas). Se copia al vender: el
+    // precio del producto puede cambiar después. null en entradas, ajustes y
+    // ventas anteriores a este campo.
+    price: { type: Number, min: [0, 'El precio no puede ser negativo'], default: null },
     // Documento que originó el movimiento (p. ej. quotationId o n.º de factura de compra).
     reference: { type: String, trim: true, default: '' },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },

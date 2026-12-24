@@ -17,6 +17,7 @@ import Select from '../../../components/Select.jsx';
 import Spinner from '../../../components/Spinner.jsx';
 import MovementForm from './MovementForm.jsx';
 import LiveIndicator from './components/LiveIndicator.jsx';
+import SalePrice from './components/SalePrice.jsx';
 
 const PAGE_SIZE = 50;
 
@@ -150,7 +151,7 @@ export default function KardexPage() {
         ) : (
           <>
             <div className={`overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200 transition-opacity duration-150 dark:bg-slate-900 dark:ring-slate-800 ${loading ? 'opacity-60' : ''}`}>
-              <table className="w-full min-w-[760px] text-left text-sm">
+              <table className="w-full min-w-[860px] text-left text-sm">
                 <caption className="sr-only">Movimientos en orden cronológico, del más antiguo al más reciente</caption>
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                   <tr>
@@ -160,6 +161,7 @@ export default function KardexPage() {
                     <th scope="col" className="px-4 py-3 text-right">Entra</th>
                     <th scope="col" className="px-4 py-3 text-right">Sale</th>
                     <th scope="col" className="px-4 py-3 text-right">Saldo</th>
+                    <th scope="col" className="px-4 py-3 text-right">Venta</th>
                     <th scope="col" className="px-4 py-3">Usuario</th>
                     <th scope="col" className="px-4 py-3">Referencia</th>
                   </tr>
@@ -178,6 +180,7 @@ export default function KardexPage() {
                         <td className="px-4 py-3 text-right font-semibold tabular-nums text-green-700 dark:text-green-400">{qty > 0 ? qty : ''}</td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums text-red-600 dark:text-red-400">{qty < 0 ? Math.abs(qty) : ''}</td>
                         <td className={`px-4 py-3 text-right font-bold tabular-nums ${m.stockAfter < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{formatStock(m.stockAfter)}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums"><SalePrice movement={m} /></td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{m.user?.name ?? '—'}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{m.reference || '—'}</td>
                       </tr>

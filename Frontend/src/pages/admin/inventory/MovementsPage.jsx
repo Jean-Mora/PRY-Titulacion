@@ -15,6 +15,7 @@ import Select from '../../../components/Select.jsx';
 import Spinner from '../../../components/Spinner.jsx';
 import MovementForm from './MovementForm.jsx';
 import LiveIndicator from './components/LiveIndicator.jsx';
+import SalePrice from './components/SalePrice.jsx';
 
 const PAGE_SIZE = 25;
 const DONE = { entrada: 'Entrada registrada', salida: 'Salida registrada', ajuste: 'Ajuste registrado' };
@@ -135,7 +136,7 @@ export default function MovementsPage() {
 function MovementsTable({ items, loading }) {
   return (
     <div className={`overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200 transition-opacity duration-150 dark:bg-slate-900 dark:ring-slate-800 ${loading ? 'opacity-60' : ''}`} aria-busy={loading || undefined}>
-      <table className="w-full min-w-[720px] text-left text-sm">
+      <table className="w-full min-w-[800px] text-left text-sm">
         <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
           <tr>
             <th scope="col" className="px-4 py-3">Fecha</th>
@@ -143,6 +144,7 @@ function MovementsTable({ items, loading }) {
             <th scope="col" className="px-4 py-3">Tipo</th>
             <th scope="col" className="px-4 py-3 text-right">Cantidad</th>
             <th scope="col" className="px-4 py-3 text-right">Stock final</th>
+            <th scope="col" className="px-4 py-3 text-right">Venta</th>
             <th scope="col" className="hidden px-4 py-3 md:table-cell">Usuario</th>
             <th scope="col" className="hidden px-4 py-3 lg:table-cell">Referencia</th>
           </tr>
@@ -170,6 +172,7 @@ function MovementsTable({ items, loading }) {
                   {formatSigned(qty)}
                 </td>
                 <td className={`px-4 py-3 text-right tabular-nums ${m.stockAfter < 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'}`}>{formatStock(m.stockAfter)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums"><SalePrice movement={m} /></td>
                 <td className="hidden px-4 py-3 text-slate-600 md:table-cell dark:text-slate-400">{m.user?.name ?? '—'}</td>
                 <td className="hidden px-4 py-3 text-slate-600 lg:table-cell dark:text-slate-400">{m.reference || '—'}</td>
               </tr>

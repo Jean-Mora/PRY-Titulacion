@@ -24,3 +24,14 @@ export function formatSigned(n) {
 export function formatStock(n) {
   return n < 0 ? `−${Math.abs(n)}` : String(n);
 }
+
+/**
+ * Importe de una venta con el precio que se guardó en ese momento.
+ * Solo las salidas tienen precio; las ventas antiguas (antes de guardarlo)
+ * traen price null. Devuelve null cuando no hay precio que mostrar.
+ * El total se calcula en centavos para no arrastrar decimales.
+ */
+export function saleAmount({ type, price, quantity }) {
+  if (type !== 'salida' || price === null || price === undefined) return null;
+  return { unit: price, total: (Math.round(price * 100) * Math.abs(quantity)) / 100 };
+}
