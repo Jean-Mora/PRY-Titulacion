@@ -65,6 +65,14 @@ test('ventas simultáneas: todas pasan y ninguna se pisa (cada una ve un stock d
   expect(await Movement.countDocuments()).toBe(6);
 });
 
+test('el evento público nunca muestra el faltante; el del panel sí', async () => {
+  const updated = jest.spyOn(stockSocket, 'emitStockUpdated');
+  await sell(5);
+  const { staff, visitors } = updated.mock.calls[0][0];
+  expect(staff).toMatchObject({ stock: -2, productStock: -2 });
+  expect(visitors).toMatchObject({ stock: 0, productStock: 0, lastUnits: false, productLastUnits: false });
+});
+
 test('una entrada posterior repone desde el negativo', async () => {
   await sell(5);
   const res = await request(app).post('/api/movements').set('Authorization', admin).send({ type: 'entrada', quantity: 10, ...ids() });

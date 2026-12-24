@@ -9,7 +9,7 @@ const { Server } = require('socket.io');
 const { io: connect } = require('socket.io-client');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
-const { initStockSocket } = require('../../src/sockets/stock');
+const { initStockSocket, emitStockUpdated } = require('../../src/sockets/stock');
 const { signToken } = require('../../src/utils/jwt');
 const { Category, Product } = require('../../src/models');
 const { useTestDB } = require('../helpers/db');
@@ -82,7 +82,7 @@ test('el panel (con token) recibe stock:updated y stock:low; el catálogo (sin t
   await until(() => staff.events.some((e) => e.name === 'stock:low') && visitor.events.length > 0);
   await new Promise((r) => setTimeout(r, 100)); // margen por si llegara un stock:low al visitante
 
-  const expectedUpdate = { productId: String(product._id), variantId: String(variant._id), stock: 3, productStock: 3 };
+  const expectedUpdate = { productId: String(product._id), variantId: String(variant._id), stock: 3, productStock: 3, lastUnits: true, productLastUnits: true };
   expect(staff.events).toEqual([
     { name: 'stock:updated', payload: expectedUpdate },
     { name: 'stock:low', payload: { productId: String(product._id), variantId: String(variant._id), sku: 'LAP-1', name: 'Lápiz', label: 'Única', stock: 3, stockMin: 3 } },
@@ -107,4 +107,18 @@ test('una venta rechazada por falta de stock no emite eventos', async () => {
   expect((await sell(99)).status).toBe(409);
   await new Promise((r) => setTimeout(r, 150));
   expect(staff.events).toEqual([]);
+});
+
+test('con stock negativo el visitante ve 0 y el panel ve el faltante real', async () => {
+  const staff = await client(admin.token);
+  const visitor = await client();
+
+  // Este archivo corre en modo estricto: el evento se emite directamente.
+  const ids = { productId: String(product._id), variantId: String(variant._id) };
+  emitStockUpdated({ staff: { ...ids, stock: -2 }, visitors: { ...ids, stock: 0 } });
+  await until(() => staff.events.length > 0 && visitor.events.length > 0);
+  await new Promise((r) => setTimeout(r, 100));
+
+  expect(staff.events.map((e) => e.payload.stock)).toEqual([-2]);
+  expect(visitor.events.map((e) => e.payload.stock)).toEqual([0]);
 });

@@ -24,6 +24,7 @@ const env = require('../../config/env');
 const AppError = require('../../utils/AppError');
 const logger = require('../../utils/logger');
 const { toSkip, buildPage } = require('../../utils/pagination');
+const { publicStock, publicTotal, isLastUnits } = require('../../utils/publicStock');
 const stockSocket = require('../../sockets/stock');
 const Product = require('../products/products.model');
 const User = require('../users/users.model');
@@ -120,13 +121,15 @@ async function revertStock(productId, variantId, delta) {
 
 function notify(product, variantId, before, after) {
   const variant = findVariant(product, variantId);
-  stockSocket.emitStockUpdated({
-    productId: String(product._id),
-    variantId: String(variantId),
-    stock: after,
-    productStock: productStock(product),
-  });
   const min = product.stockMin || 0;
+  const visibleStock = publicStock(after);
+  const visibleTotal = publicTotal(product.variants);
+  const ids = { productId: String(product._id), variantId: String(variantId) };
+  const flags = { lastUnits: isLastUnits(visibleStock, min), productLastUnits: isLastUnits(visibleTotal, min) };
+  stockSocket.emitStockUpdated({
+    staff: { ...ids, stock: after, productStock: productStock(product), ...flags },
+    visitors: { ...ids, stock: visibleStock, productStock: visibleTotal, ...flags },
+  });
   if (min > 0 && before > min && after <= min) {
     stockSocket.emitStockLow({
       productId: String(product._id),
