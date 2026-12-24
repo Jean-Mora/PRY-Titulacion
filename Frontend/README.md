@@ -71,7 +71,7 @@ Frontend/
     ├── App.jsx              Rutas; el panel se carga con React.lazy
     ├── index.css            Tailwind, paleta de la marca, tipografía, foco, reduced-motion, variante dark
     ├── api/http.js          Único cliente HTTP: URL base, JWT, manejo de 401
-    ├── api/                 auth.js, categories.js, products.js, movements.js, catalog.js, socket.js (conexión única)
+    ├── api/                 auth.js, categories.js, products.js, movements.js, catalog.js, quotations.js, socket.js (conexión única)
     ├── context/             AuthContext (sesión), ThemeContext (claro/oscuro/sistema)
     ├── hooks/               useAuth, useTheme, useFetch, useDebounce, useStockLive, useStockAlerts,
     │                        useInventorySettings, useFrequentProducts
@@ -79,8 +79,8 @@ Frontend/
     │                        Pagination, Spinner, EmptyState, ThemeToggle
     ├── layouts/             PublicLayout, AdminLayout
     ├── routes/              ProtectedRoute, adminRoutes (secciones, roles, menú)
-    ├── pages/               catalog/ (CatalogPage, ProductDetailPage, components/), auth/, admin/ (categories/, products/, inventory/, components/StockAlerts)
-    ├── utils/               roles.js, format.js (USD es-EC), apiErrors.js, download.js, movements.js, whatsapp.js
+    ├── pages/               catalog/ (CatalogPage, ProductDetailPage, components/), auth/, admin/ (categories/, products/, inventory/, quotations/, components/StockAlerts)
+    ├── utils/               roles.js, format.js (USD es-EC), apiErrors.js, download.js, movements.js, whatsapp.js, quotations.js
     └── test/                Configuración y utilidades de pruebas
 ```
 

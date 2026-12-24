@@ -8,8 +8,8 @@
  *    posterior no altere presupuestos ya enviados.
  *  - El total se calcula a partir de los ítems.
  *
- * Índice: status + createdAt. code es único (p. ej. "COT-000123"; lo genera
- * quotations.service en el incremento 5).
+ * Índices: status + createdAt, y createdAt para la lista completa. code es
+ * único ("COT-000123"; lo genera quotations.counter).
  */
 const { Schema, model } = require('mongoose');
 
@@ -26,7 +26,10 @@ const itemSchema = new Schema(
   {
     productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
     variantId: { type: Schema.Types.ObjectId, required: true },
+    // Copias al momento de cotizar: el producto puede cambiar después.
+    sku: { type: String, trim: true, default: '' },
     name: { type: String, required: true, trim: true },
+    label: { type: String, trim: true, default: 'Única' },
     price: { type: Number, required: true, min: 0 },
     quantity: {
       type: Number,
@@ -67,6 +70,7 @@ const quotationSchema = new Schema(
 );
 
 quotationSchema.index({ status: 1, createdAt: -1 });
+quotationSchema.index({ createdAt: -1 });
 
 quotationSchema.pre('validate', function computeTotal() {
   const cents = (this.items || []).reduce((sum, i) => sum + Math.round(i.price * 100) * i.quantity, 0);

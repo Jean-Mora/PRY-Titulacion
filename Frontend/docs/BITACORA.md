@@ -9,7 +9,7 @@ Cada entrada indica la fecha, la rama y los archivos afectados.
 | 3–4 | 2. Productos e importación | ✅ Completado: CRUD, modo oscuro, interfaz, importación CSV e imagen (probado contra el backend real) |
 | 5–6 | 3. Inventario | ✅ Frontend completo: venta rápida, movimientos, kárdex, stock en vivo y alertas (probado contra el backend real) |
 | 7–8 | 4. Catálogo público | ✅ Frontend completo: cuadrícula, búsqueda, filtros en la URL, detalle con WhatsApp y stock en vivo (probado contra el backend real) |
-| 9 | 5. Cotizaciones | Pendiente |
+| 9 | 5. Cotizaciones | ✅ Frontend completo: listado, editor, estados, venta con salida de inventario y envío por WhatsApp (probado contra el backend real) |
 | 10 | 6. Reportes y validación | Pendiente |
 | 11 | 7. Go-Live | Pendiente |
 
@@ -627,4 +627,48 @@ MongoDB en memoria con 5 productos (uno inactivo): la portada muestra **4** con 
 
 - "Mi lista de útiles / favoritos" (alcance del plan) no estaba en este incremento.
 - Las imágenes reales de los productos se cargan desde el panel (incremento 2); en la prueba los productos no tenían foto.
+
+---
+
+## Incremento 5 — Cotizaciones (semana 9)
+
+- **Fecha:** 23 de diciembre de 2026
+- **Rama:** `inc-5/quotations` (desde `main`; cada sesión toca solo su carpeta)
+- **Entregable del plan:** `admin/quotations` (QuotationsPage, QuotationEditor, StatusControl), `utils/whatsapp.js`.
+  Solo frontend; el backend lo hizo la otra sesión con este contrato:
+
+| Endpoint | Uso |
+|---|---|
+| `GET /api/quotations?page&limit&status&q&from&to` | Listado, más reciente primero; `q` busca por código, cliente o teléfono. |
+| `GET /api/quotations/:id` | Detalle con `history`, `nextStatuses` y, por ítem, `subtotal` y `stock` actual (puede ser negativo; `null` si la variante ya no existe). |
+| `POST /api/quotations { customer, items: [{ productId, variantId, quantity }] }` | Crear. **No se manda precio**: el servidor copia nombre y precio actuales; variantes repetidas se suman. |
+| `PATCH /api/quotations/:id { customer?, items? }` | Editar (lista completa). Lo que ya estaba conserva su **precio acordado**; lo nuevo toma el actual. 409 `QUOTATION_LOCKED` si está vendida o cancelada. |
+| `PATCH /api/quotations/:id/status { status }` | Recibida → Confirmada → Vendida, o Cancelada. **Vendida** genera las salidas de inventario (todas o ninguna; motivo `cotizacion`, referencia = código). |
+| Errores | 409 `INVALID_TRANSITION` · `QUOTATION_CHANGED` (otra persona la cambió: recargar) · `ITEM_UNAVAILABLE` · `INSUFFICIENT_STOCK` (solo con `ALLOW_NEGATIVE_STOCK=false`) · 400 `PRODUCT_INACTIVE` · 404. |
+
+### Qué se agregó
+
+| Archivo | Qué hace |
+|---|---|
+| `api/quotations.js` | `listQuotations`, `getQuotation`, `createQuotation`, `updateQuotation`, `changeQuotationStatus`. |
+| `utils/quotations.js` | Estados y colores, `quotationTotal` (en centavos), `toWhatsAppNumber` (`0991234567` → `593991234567`; un fijo no recibe WhatsApp), `itemName` y `quotationMessage` (saludo, código, cada ítem con cantidad, precio y subtotal, total). |
+| `quotations/QuotationsPage.jsx` | `/admin/cotizaciones`: filtro por estado (botones con `aria-pressed`) y búsqueda con espera de 300 ms, **en la URL**; tabla con código, cliente y teléfono, unidades, total, estado y fecha; "Nueva cotización". |
+| `quotations/QuotationEditor.jsx` | `/admin/cotizaciones/nueva` y `/:id`. Cliente (nombre y celular, 7–15 dígitos como el backend). Productos con el **mismo buscador de la venta rápida** (nombre, SKU o lector de código), variante, cantidad con − / +, subtotal y **total en vivo**; la misma variante agregada dos veces se suma. Aviso "Stock actual 8: faltan 4 u." (se puede cotizar igual). Panel lateral: **Enviar por WhatsApp** al celular del cliente con el detalle, **estado** e **historial**. Con cambios sin guardar no deja enviar ni cambiar el estado. Vendida o cancelada: solo lectura. `QUOTATION_CHANGED` recarga y avisa. |
+| `quotations/StatusControl.jsx` | Línea de pasos (Recibida → Confirmada → Vendida / Cancelada) y botones según `nextStatuses`. **Vender** y **cancelar** piden confirmación; el modal de venta lista lo que se descontará y avisa, según `GET /api/movements/settings`, si quedará en negativo o si el servidor la rechazará. |
+| `routes/adminRoutes.js`, `App.jsx` | Rutas `cotizaciones/nueva` y `cotizaciones/:id` (admin y vendedor), cargadas aparte (≈7,6 kB gzip). |
+| `inventory/components/ProductPicker.jsx` | **Corrección:** después de elegir un producto, volver a escribir rápido el mismo término no mostraba resultados (también afectaba a la venta rápida). Ahora solo se vacía el cuadro y los resultados se conservan. |
+
+### Decisiones
+
+- El enlace de WhatsApp lo arma el frontend con lo **guardado**, no con lo que se está editando.
+- Un teléfono fijo se puede guardar (el backend acepta 7–15 dígitos), pero el panel avisa que no se le puede enviar por WhatsApp.
+- El total que manda es el del servidor; el de la pantalla es una vista previa calculada en centavos.
+
+### Pruebas — 16 archivos, 99 pruebas, todas pasan
+
+`Quotations.test.jsx` (11): teléfonos a wa.me y mensaje con detalle y total; listado con filtro de estado en la URL; validación sin llamar a la API; crear sumando la misma variante y **sin precios** en el cuerpo; aviso de faltante; enlace de WhatsApp, historial y botones según `nextStatuses`; con cambios sin guardar no se envía ni cambia el estado; confirmar → vender con aviso de negativo; vendida en solo lectura; `QUOTATION_CHANGED` recarga.
+
+### Verificación contra el backend real
+
+Como vendedor: nueva cotización para "María López" con 12 esferos azules (stock 8, aviso "faltan 4 u.") y 1 cuaderno → **COT-000001**, total $5,10; el enlace de WhatsApp va a `wa.me/593991234567` con el detalle. Confirmar → Vender: el modal avisa que quedará en negativo; tras confirmar, la cotización queda Vendida y de solo lectura. En Productos → Faltantes aparece "Esferográfico BIC · Azul −4", y en el kárdex: **Salida · Cotización · 12 · saldo −4 · COT-000001**.
 
